@@ -45,7 +45,9 @@ abstract class AbstractKioskRequisitionLabelZplBuilder
         string $value,
         array $dimensions,
         string $alignment = 'L',
+        ?int $fontWidth = null,
     ): string {
+        $fontWidth = $this->scaled($fontWidth ?? $fontSize, $dimensions['font_scale']);
         $fontSize = $this->scaled($fontSize, $dimensions['font_scale']);
         $physicalX = $this->scaled($x, $dimensions['x_scale']);
         $physicalY = $this->scaled($y, $dimensions['y_scale']);
@@ -56,7 +58,7 @@ abstract class AbstractKioskRequisitionLabelZplBuilder
             $content .= '\\&';
         }
 
-        return "^FO{$physicalX},{$physicalY}^A0N,{$fontSize},{$fontSize}^FB{$fieldWidth},1,0,{$alignment},0^FH^FD{$content}^FS";
+        return "^FO{$physicalX},{$physicalY}^A0N,{$fontSize},{$fontWidth}^FB{$fieldWidth},1,0,{$alignment},0^FH^FD{$content}^FS";
     }
 
     /**
