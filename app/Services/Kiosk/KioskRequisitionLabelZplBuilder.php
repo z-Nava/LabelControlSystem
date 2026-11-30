@@ -7,7 +7,7 @@ use Illuminate\Support\Carbon;
 
 class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBuilder
 {
-    private const LAYOUT_MARKER = '^FX KIOSK_LABELS_BY_TYPE_V2^FS';
+    private const LAYOUT_MARKER = '^FX KIOSK_LABELS_BY_TYPE_V5^FS';
 
     private const LINE_HEIGHT = 25;
 
@@ -62,7 +62,7 @@ class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBu
         }
         // Older requests can lack printable details. Still issue their receipt.
         $groups = array_filter($groups) ?: ['SIN DETALLE' => []];
-        $firstRowY = 134 + count($metadata) * self::LINE_HEIGHT;
+        $metadataBottom = 134 + count($metadata) * self::LINE_HEIGHT;
         $header[] = self::LAYOUT_MARKER;
         $header = [...$header, ...$this->columnFields($metadata, 120, $dimensions)];
         $footer = [
@@ -79,17 +79,24 @@ class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBu
 
         $labels = [];
         foreach ($groups as $type => $typeRows) {
-            $withFolios = in_array($type, ['RATING', 'SERIAL'], true);
+            $isRatingOrSerial = in_array($type, ['RATING', 'SERIAL'], true);
+            $pageHeader = $header;
+            $firstRowY = $metadataBottom;
+            if ($isRatingOrSerial) {
+                $pageHeader[] = $this->field(36, $metadataBottom + 7, 95, 18, 'SEMANA:', $dimensions);
+                $pageHeader[] = $this->line(132, $metadataBottom + 30, 210, 2, $dimensions);
+                $firstRowY += 46;
+            }
             $pages = [];
             $fields = [];
             $y = $firstRowY;
             foreach ($typeRows as $row) {
                 $lines = $this->columnLines([
-                    ['JOB: '.$row['job'], $row['quantity']],
+                    [$row['quantity'], ''],
                     ['NP: '.$row['part_number'], 'MODELO: '.$row['model']],
                     ['PO: '.$row['po'], 'DESTINO: '.$row['destination']],
                 ]);
-                $height = 16 + count($lines) * self::LINE_HEIGHT + ($withFolios ? 52 : 0);
+                $height = 16 + (1 + count($lines)) * self::LINE_HEIGHT + ($isRatingOrSerial ? 52 : 0);
                 if ($fields !== [] && $y + $height > self::FOOTER_Y) {
                     $pages[] = $fields;
                     $fields = [];
@@ -97,8 +104,10 @@ class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBu
                 }
 
                 $fields[] = $this->box(25, $y, 765, $height - 5, 2, $dimensions);
-                array_push($fields, ...$this->columnFields($lines, $y + 7, $dimensions));
-                if ($withFolios) {
+                $jobY = $y + 7;
+                array_push($fields, ...$this->jobFields($row['job'], $jobY, $dimensions));
+                array_push($fields, ...$this->columnFields($lines, $jobY + self::LINE_HEIGHT, $dimensions));
+                if ($isRatingOrSerial) {
                     $folioY = $y + $height - 37;
                     $fields[] = $this->field(36, $folioY, 145, 18, 'FOLIO INICIAL:', $dimensions);
                     $fields[] = $this->line(162, $folioY + 19, 230, 2, $dimensions);
@@ -112,7 +121,7 @@ class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBu
             foreach ($pages as $index => $pageFields) {
                 $pageNumber = ($index + 1).' de '.count($pages);
                 $labels[] = implode("\n", [
-                    ...$header,
+                    ...$pageHeader,
                     $this->field(240, 71, 410, 28, "{$type}  |  {$pageNumber}", $dimensions),
                     ...$pageFields,
                     ...$footer,
@@ -121,6 +130,19 @@ class KioskRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabelZplBu
         }
 
         return implode("\n", $labels);
+    }
+
+    private function jobFields(string $job, int $y, array $dimensions): array
+    {
+        $text = 'JOB: '.$job;
+        $width = 740;
+        // Keep even a 40-character Job and its prefix on one line at the same height.
+        $fontWidth = min(18, intdiv($width, mb_strlen($text)));
+        // Overprint one dot to the right at 203 dpi to give the Job a heavier stroke.
+        return [
+            $this->field(36, $y, $width, 18, $text, $dimensions, fontWidth: $fontWidth),
+            $this->field(37, $y, $width, 18, $text, $dimensions, fontWidth: $fontWidth),
+        ];
     }
 
     /** @return array<int, array{0: ?string, 1: ?string}> */
