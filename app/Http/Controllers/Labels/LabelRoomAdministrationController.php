@@ -11,12 +11,12 @@ use App\Models\RatingAssemblyMapping;
 use App\Models\SerialPeriod;
 use App\Models\SerialRange;
 use App\Models\Shift;
-use App\Services\Catalogs\RatingAssemblyMappingService;
 use App\Services\Labels\LabelFolioService;
+use App\Services\Labels\LabelRequestReviewData;
 use App\Services\Labels\LabelRoomAdministrationService;
-use App\Services\Labels\LabelWorkDefinitionService;
 use App\Support\SerialPeriods;
 use App\Support\SerialStandards;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -32,17 +32,22 @@ class LabelRoomAdministrationController extends Controller
 
     public function __construct(
         private readonly LabelRoomAdministrationService $service,
-        private readonly LabelWorkDefinitionService $definitions,
-        private readonly RatingAssemblyMappingService $ratingMappings,
+        private readonly LabelRequestReviewData $reviewData,
     ) {}
 
     public function review(Request $request, LabelRequest $label_request)
     {
         $preview = $request->session()->get('label_review_proposals.'.$label_request->id, []);
+        $data = $this->reviewData->forRequest(
+            $label_request,
+            $request->user(),
+            $preview['input'] ?? $request->session()->getOldInput(),
+            $preview['proposal'] ?? null,
+        );
 
         return view('label_requests.review', [
-            ...$this->reviewData($label_request, $preview['input'] ?? []),
-            ...$preview,
+            ...$data,
+            'proposalSignature' => $preview['proposalSignature'] ?? null,
         ]);
     }
 
@@ -51,54 +56,17 @@ class LabelRoomAdministrationController extends Controller
         return redirect()->route('label_requests.review', $label_request);
     }
 
-    private function reviewData(LabelRequest $labelRequest, array $input = []): array
+    public function periodStatus(Request $request): JsonResponse
     {
-        $lines = $this->definitions->forRequest($labelRequest);
-        $values = $input ?: session()->getOldInput();
-        $today = now(config('app.display_timezone'));
-        $market = strtoupper(trim((string) ($values['serial_standard'] ?? $labelRequest->serial_standard ?? '')));
-        if (! in_array($market, SerialStandards::all(), true)) {
-            $inferredMarkets = $lines
-                ->filter(fn ($line) => $line['requires_folios'])
-                ->map(fn ($line) => $line['catalog_market'] ?? $this->ratingMappings->resolveMarket(
-                    $line['assembly_number'],
-                    [$line['rating_part_number']],
-                ))
-                ->filter()
-                ->unique();
-            $market = $inferredMarkets->count() === 1 ? $inferredMarkets->first() : '';
-        }
-        $periodType = $market ? SerialPeriods::forMarket($market) : SerialPeriods::WEEK;
-        $defaultYear = $periodType === SerialPeriods::WEEK ? $today->isoWeekYear() : $today->year;
-        $controlYear = (int) ($values['control_year'] ?? $defaultYear);
-        $controlWeek = filled($values['control_week'] ?? null) ? (int) $values['control_week'] : null;
-        $ratingPeriods = $lines->filter(fn ($line) => $line['requires_folios'])
-            ->pluck('rating_part_number')->filter()->map(fn ($rating) => strtoupper(trim($rating)))
-            ->unique()->map(function ($rating) use ($lines, $values, $market, $periodType, $controlYear, $controlWeek, $today) {
-                $key = LabelRoomAdministrationService::ratingPeriodKey($rating);
-                $year = (int) ($values['rating_periods'][$key]['year'] ?? $controlYear);
-                $number = (int) ($values['rating_periods'][$key]['number'] ?? ($periodType === SerialPeriods::WEEK ? $controlWeek : $today->month));
+        $data = $request->validate([
+            'rating' => ['required', 'string', 'max:80'],
+            'market' => ['required', Rule::in(SerialStandards::all())],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'number' => ['required', 'integer', 'between:1,53'],
+        ]);
 
-                return [
-                    'rating' => $rating, 'key' => $key, 'year' => $year, 'number' => $number,
-                    'serial_parts' => $lines->filter(fn ($line) => $line['label_type'] === 'serial'
-                        && strtoupper(trim((string) $line['rating_part_number'])) === $rating)
-                        ->pluck('part_number')->unique()->values()->all(),
-                    'control' => $market && $number >= 1 && $number <= SerialPeriods::maximum($periodType)
-                        ? SerialPeriod::query()->where('label_part_number', $rating)
-                            ->where('serial_standard', $market)->where('period_type', $periodType)
-                            ->where('year', $year)->where('period_number', $number)->first()
-                        : null,
-                ];
-            })->values();
-
-        return [
-            'labelRequest' => $labelRequest->load(['line', 'shift', 'releasedBy']),
-            'lines' => $lines, 'operators' => $this->service->operators(),
-            'defaultYear' => $defaultYear, 'defaultWeek' => $today->isoWeek(), 'defaultMonth' => $today->month,
-            'markets' => SerialStandards::all(), 'selectedMarket' => $market,
-            'periodType' => $periodType, 'ratingPeriods' => $ratingPeriods,
-        ];
+        return response()->json($this->reviewData->describePeriod($data['rating'], $data['market'], (int) $data['year'], (int) $data['number']))
+            ->header('Cache-Control', 'no-store');
     }
 
     private function reviewInput(Request $request): array
@@ -132,7 +100,7 @@ class LabelRoomAdministrationController extends Controller
             throw $exception->redirectTo(route('label_requests.review', $label_request));
         }
 
-        return redirect()->route('label_requests.review', $label_request, 303)->with($previewKey, [
+        return redirect()->route('label_requests.review', $label_request, 303)->withFragment('propuesta')->with($previewKey, [
             'input' => $data,
             'proposal' => $proposal,
             'proposalSignature' => $this->service->proposalSignature($label_request, $proposal, $data),
