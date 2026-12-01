@@ -270,6 +270,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::middleware('module_access:labels')->group(function () {
             Route::get('/label-requests/weeks', [LabelRoomAdministrationController::class, 'weeks'])->name('label_requests.weeks');
+            Route::get('/label-requests/weeks/status', [LabelRoomAdministrationController::class, 'periodStatus'])->name('label_requests.weeks.status');
             Route::post('/label-requests/weeks/initialize', [LabelRoomAdministrationController::class, 'initializeWeek'])->name('label_requests.weeks.initialize');
             Route::get('/label-requests/jobs', [LabelRoomAdministrationController::class, 'jobs'])->name('label_requests.jobs');
             Route::get('/label-requests/{label_request}/review', [LabelRoomAdministrationController::class, 'review'])->name('label_requests.review');

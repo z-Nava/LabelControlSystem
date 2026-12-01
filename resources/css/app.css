@@ -10,6 +10,12 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+@layer components {
+    .label-review-field {
+        @apply mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-2 focus:outline-blue-600;
+    }
+}
+
 @layer base {
     .kiosk-shell input:not([type='checkbox']):not([type='radio']),
     .kiosk-shell select {

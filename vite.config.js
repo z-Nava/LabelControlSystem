@@ -8,6 +8,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/pages/label-room-dashboard.js',
+                'resources/js/pages/label-requests-review.js',
                 'resources/js/pages/master-requests-create.js',
                 'resources/js/pages/manual-master-requests-create.js',
                 'resources/js/pages/kiosk-master-requests-create.js',
