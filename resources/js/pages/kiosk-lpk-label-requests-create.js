@@ -1,4 +1,4 @@
-import Swal from 'sweetalert2';
+import Swal from '../lib/sweetalert';
 import { mountCatalogPicker } from './utils/label-catalog';
 import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
@@ -28,7 +28,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (!status) return;
 
         status.textContent = message;
-        status.className = `mt-1 text-xs ${color}`;
+        status.className = `mt-1 text-sm ${color}`;
     };
     const modelInputForJob = (jobInput) => {
         const item = jobInput.closest('.lpk-label-item, .lpk-shipping-item');
@@ -41,7 +41,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (!status) return;
 
         status.textContent = message;
-        status.className = `mt-1 text-xs ${color}`;
+        status.className = `mt-1 text-sm ${color}`;
     };
 
     function setJobModelState(jobInput, model, { clearManual = false, status = 'resolved' } = {}) {
@@ -71,21 +71,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         modelInput.classList.toggle('cursor-not-allowed', hasMappedModel);
         modelInput.classList.toggle('bg-slate-100', hasMappedModel);
 
-        if (hasMappedModel) {
-            setModelStatus(
-                jobInput,
-                `Modelo ${mappedModel} obtenido de Master Model Mapping.`,
-                'text-emerald-700',
-            );
-        } else if (status === 'resolved') {
-            setModelStatus(
-                jobInput,
-                'Sin modelo mapeado; captura el modelo manualmente.',
-                'text-amber-700',
-            );
-        } else {
-            setModelStatus(jobInput, 'Se consultará en Master Model Mapping.');
-        }
+        setModelStatus(jobInput, status === 'resolved' && !hasMappedModel ? 'Puedes capturar el modelo.' : '');
     }
 
     function appendTemplate(template, container) {
@@ -122,27 +108,22 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         return catalogPickers.get(jobInput);
     }
 
-    function syncSharedGroupFields(group) {
-        const partNumber = field(group, 'part_number')?.value || '';
-        group.querySelectorAll('[data-shared-part-display]').forEach((input) => { input.value = partNumber; });
-        if (group.matches('.lpk-shipping-group')) {
-            const quantity = field(group, 'quantity')?.value || '';
-            group.querySelectorAll('[data-shared-quantity-display]').forEach((input) => { input.value = quantity; });
-        }
-    }
-
     function refreshGroupCatalog(group, autofill = true) {
         const type = group.matches('.lpk-shipping-group') ? 'shipping' : field(group, 'label_type').value;
         group.querySelectorAll('.lpk-job-input').forEach((input) => {
+            input.closest('.lpk-label-item, .lpk-shipping-item').querySelector('[data-relation-slot]').hidden = !input.dataset.validatedJob;
             if (jobCatalogs.has(input)) catalogPicker(input).setOptions(jobCatalogs.get(input), type, { autofill });
             else catalogPicker(input).refresh({ autofill: false });
             const poDisplay = input.closest('.lpk-label-item, .lpk-shipping-item')?.querySelector('[data-job-po]');
             if (poDisplay) {
                 poDisplay.hidden = !['inner', 'shipping'].includes(type) || !input.dataset.validatedJob;
-                poDisplay.textContent = 'PO de la Job (informativa): ' + (input.dataset.oraclePo || 'Sin PO en Oracle');
+                poDisplay.textContent = 'PO del Job: ' + (input.dataset.oraclePo || 'Sin PO en Oracle');
             }
         });
-        syncSharedGroupFields(group);
+        updateMarketHint();
+    }
+
+    function updateMarketHint() {
         const markets = new Set();
         for (const [input, picker] of catalogPickers) {
             if (!input.isConnected) { catalogPickers.delete(input); continue; }
@@ -150,9 +131,9 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             if (selected) markets.add(selected.market);
         }
         document.getElementById('lpkCatalogMarketHint').textContent = markets.size === 1
-            ? 'Mercado identificado: ' + [...markets][0] + '. Cada fila conserva su relación de etiquetas para Label Room.'
+            ? 'Mercado: ' + [...markets][0]
             : markets.size > 1 ? 'Hay distintos mercados. Separa los Jobs que requieren folios de mercados diferentes.'
-            : 'Selecciona las relaciones disponibles para identificar el Rating y mercado de cada etiqueta.';
+            : '';
     }
 
     function clearJobCatalog(input) {
@@ -180,15 +161,10 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         labelGroups.forEach((group, groupIndex) => {
             ensureGroupHasItem(group, false);
             const items = Array.from(group.querySelectorAll('.lpk-label-item'));
-            const partField = group.querySelector('[data-part-field]');
-            const firstPartSlot = items[0].querySelector('[data-part-slot]');
-            if (partField.parentElement !== firstPartSlot) firstPartSlot.prepend(partField);
-            partField.classList.remove('hidden');
             field(group, 'label_type').name = `lpk_label_groups[${groupIndex}][label_type]`;
             field(group, 'part_number').name = `lpk_label_groups[${groupIndex}][part_number]`;
 
             items.forEach((item, itemIndex) => {
-                item.querySelector('[data-shared-part-hint]').classList.toggle('hidden', itemIndex === 0);
                 field(item, 'job_number').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][job_number]`;
                 field(item, 'model').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][model]`;
                 field(item, 'catalog_mapping_id').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][catalog_mapping_id]`;
@@ -196,23 +172,14 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
                 field(item, 'quantity').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][quantity]`;
                 item.querySelector('.remove-lpk-label-item')?.classList.toggle('hidden', items.length === 1);
             });
-            syncSharedGroupFields(group);
         });
 
         shippingGroups.forEach((group, groupIndex) => {
             ensureGroupHasItem(group, true);
             const items = Array.from(group.querySelectorAll('.lpk-shipping-item'));
-            const sharedFields = group.querySelector('[data-shipping-shared-fields]');
-            const firstSharedSlot = items[0].querySelector('[data-shipping-shared-slot]');
-            if (sharedFields.parentElement !== firstSharedSlot) firstSharedSlot.prepend(sharedFields);
-            sharedFields.classList.remove('hidden');
-            sharedFields.classList.add('grid');
             field(group, 'part_number').name = `lpk_shipping_groups[${groupIndex}][part_number]`;
             field(group, 'quantity').name = `lpk_shipping_groups[${groupIndex}][quantity]`;
             items.forEach((item, itemIndex) => {
-                const sharedHint = item.querySelector('[data-shipping-shared-hint]');
-                sharedHint.classList.toggle('hidden', itemIndex === 0);
-                sharedHint.classList.toggle('grid', itemIndex !== 0);
                 field(item, 'job_number').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][job_number]`;
                 field(item, 'model').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][model]`;
                 field(item, 'po_number').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][po_number]`;
@@ -221,10 +188,10 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
                 catalogPicker(field(item, 'job_number'));
                 item.querySelector('.remove-lpk-shipping-item')?.classList.toggle('hidden', items.length === 1);
             });
-            syncSharedGroupFields(group);
         });
 
         validateGroupUniqueness();
+        updateMarketHint();
         updatePreview();
     }
 
@@ -428,22 +395,13 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     }
 
     function updatePreview() {
-        const labelGroupCount = labelGroupsContainer.querySelectorAll('.lpk-label-group').length;
-        const shippingGroupCount = shippingGroupsContainer.querySelectorAll('.lpk-shipping-group').length;
-        const line = document.getElementById('lineSelect').selectedOptions[0]?.textContent?.trim();
-        const shift = document.getElementById('shiftSelect').selectedOptions[0]?.textContent?.trim();
-        const reservations = Array.from(productionReservations(), ([job, quantity]) => `${job}: ${quantity}`);
-
-        document.getElementById('lpkPreviewOperation').textContent = line && shift ? `${line} / ${shift}` : 'Pendiente';
-        document.getElementById('lpkPreviewLabelGroups').textContent = labelGroupCount
-            ? `${labelGroupCount} grupo${labelGroupCount === 1 ? '' : 's'}`
-            : 'Sin grupos de producción';
-        document.getElementById('lpkPreviewShippingGroups').textContent = shippingGroupCount
-            ? `${shippingGroupCount} grupo${shippingGroupCount === 1 ? '' : 's'}`
-            : 'Sin Shipping';
-        document.getElementById('lpkPreviewReservations').textContent = reservations.length
-            ? reservations.join('\n')
-            : 'Captura Jobs y cantidades';
+        const reservations = productionReservations();
+        document.getElementById('lpkReservationSummary').hidden = !reservations.size;
+        document.getElementById('lpkReservationHeading').textContent = document.getElementById('folioMode').value === 'lost_rework'
+            ? 'Juegos faltantes por Job'
+            : 'Reserva por Job · se toma la cantidad mayor';
+        document.getElementById('lpkPreviewReservations').textContent =
+            Array.from(reservations, ([job, quantity]) => `${job} · ${quantity.toLocaleString('es-MX')}`).join('\n');
     }
 
     function filterLines() {
@@ -500,12 +458,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         } else if (removeLabelItem) {
             const group = removeLabelItem.closest('.lpk-label-group');
             const item = removeLabelItem.closest('.lpk-label-item');
-            const partField = item.querySelector('[data-part-field]');
-            if (partField) {
-                const nextItem = [...group.querySelectorAll('.lpk-label-item')].find((row) => row !== item);
-                if (nextItem) nextItem.querySelector('[data-part-slot]').prepend(partField);
-                else group.append(partField);
-            }
             catalogPickers.delete(field(item, 'job_number'));
             item.remove();
             ensureGroupHasItem(group, false);
@@ -513,12 +465,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         } else if (removeShippingItem) {
             const group = removeShippingItem.closest('.lpk-shipping-group');
             const item = removeShippingItem.closest('.lpk-shipping-item');
-            const sharedFields = item.querySelector('[data-shipping-shared-fields]');
-            if (sharedFields) {
-                const nextItem = [...group.querySelectorAll('.lpk-shipping-item')].find((row) => row !== item);
-                if (nextItem) nextItem.querySelector('[data-shipping-shared-slot]').prepend(sharedFields);
-                else group.append(sharedFields);
-            }
             catalogPickers.delete(field(item, 'job_number'));
             item.remove();
             ensureGroupHasItem(group, true);
@@ -539,9 +485,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         }
         if (event.target.matches('.lpk-item-quantity')) {
             validateQuantityForRow(event.target.closest('.lpk-label-item').querySelector('.lpk-job-input'));
-        }
-        if (event.target.matches('.lpk-shipping-group [data-field="quantity"]')) {
-            syncSharedGroupFields(event.target.closest('.lpk-shipping-group'));
         }
         if (event.target.matches('[data-field="part_number"]')) {
             const group = event.target.closest('.lpk-label-group, .lpk-shipping-group');
@@ -620,16 +563,59 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         form.querySelectorAll('.lpk-label-group, .lpk-shipping-group').forEach((group) => refreshGroupCatalog(group, false));
         if (!form.reportValidity()) return;
 
-        const reservations = Array.from(productionReservations(), ([job, quantity]) => `${job}: ${quantity}`).join(', ');
-        const escapeHtml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-        const rework = document.getElementById('folioMode').value === 'lost_rework';
+        const review = document.createElement('div');
+        review.className = 'space-y-3 text-left text-sm text-slate-800';
+        const addText = (parent, tag, classes, value) => {
+            const element = document.createElement(tag);
+            element.className = classes;
+            element.textContent = value;
+            parent.append(element);
+            return element;
+        };
+        const selectedText = (id) => document.getElementById(id).selectedOptions[0].textContent.trim();
+        const operation = addText(review, 'div', 'rounded-lg bg-slate-50 p-3', '');
+        addText(operation, 'p', 'font-bold', `${selectedText('lineSelect')} · ${selectedText('shiftSelect')}`);
+        addText(operation, 'p', '', `${document.getElementById('requestDate').value} · Persona que solicita: ${document.getElementById('leaderName').value}`);
+        addText(operation, 'p', '', selectedText('folioMode'));
+        if (document.getElementById('folioMode').value === 'lost_rework') {
+            addText(operation, 'p', 'break-words', `Origen #${document.getElementById('sourceLabelRequestId').value} · ${document.getElementById('reworkReason').value}`);
+        }
+
+        form.querySelectorAll('.lpk-label-group, .lpk-shipping-group').forEach((group) => {
+            const shipping = group.matches('.lpk-shipping-group');
+            const type = shipping ? 'Shipping' : field(group, 'label_type').selectedOptions[0].textContent;
+            const colors = shipping ? 'border-amber-200 bg-amber-50' : 'border-slate-200';
+            const section = addText(review, 'section', `rounded-lg border p-3 ${colors}`, '');
+            addText(section, 'h3', 'break-words font-bold', `${type} · NP ${field(group, 'part_number').value}`);
+            if (shipping) {
+                addText(section, 'p', 'font-semibold', `Total del grupo: ${field(group, 'quantity').value} etiquetas`);
+            }
+            group.querySelectorAll('.lpk-label-item, .lpk-shipping-item').forEach((item) => {
+                const row = addText(section, 'div', 'mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-slate-200 pt-2', '');
+                const job = field(item, 'job_number').value;
+                const model = field(item, 'model').value;
+                addText(row, 'p', 'min-w-0 break-all font-medium', `Job ${job}${model ? ' · ' + model : ''}`);
+                if (shipping) {
+                    addText(row, 'p', 'w-full break-words text-slate-600', `PO: ${field(item, 'po_number').value || '—'} · Destino: ${field(item, 'destination').value || '—'}`);
+                } else {
+                    addText(row, 'p', 'font-bold tabular-nums', `${field(item, 'quantity').value} etiquetas`);
+                }
+            });
+        });
+        const reservationSummary = document.getElementById('lpkReservationSummary');
+        if (!reservationSummary.hidden) {
+            addText(review, 'p', 'font-semibold', document.getElementById('lpkReservationHeading').textContent);
+            addText(review, 'p', 'whitespace-pre-line break-words', document.getElementById('lpkPreviewReservations').textContent);
+        }
+        const notes = document.getElementById('notes').value.trim();
+        if (notes) addText(review, 'p', 'whitespace-pre-line break-words', `Notas: ${notes}`);
+
         const result = await Swal.fire({
-            icon: 'question',
-            title: '¿Confirmas crear la requisición LPK?',
-            html: `<div class="text-left text-sm"><p><strong>Trabajo:</strong> ${escapeHtml(document.getElementById('folioMode').selectedOptions[0]?.textContent?.trim() || '')}</p>${rework ? `<p><strong>Origen:</strong> #${escapeHtml(document.getElementById('sourceLabelRequestId').value)}</p><p><strong>Motivo:</strong> ${escapeHtml(document.getElementById('reworkReason').value)}</p>` : ''}<p><strong>Grupos de producción:</strong> ${labelGroupsContainer.children.length}</p><p><strong>Grupos Shipping:</strong> ${shippingGroupsContainer.children.length}</p><p><strong>Cantidad por Job:</strong> ${escapeHtml(reservations || 'No aplica (sólo Shipping)')}</p></div>`,
+            title: 'Revisa tu requisición LPK',
+            html: review,
             showCancelButton: true,
-            confirmButtonText: 'Sí, crear requisición',
-            cancelButtonText: 'Revisar datos',
+            confirmButtonText: 'Confirmar requisición',
+            cancelButtonText: 'Volver a editar',
             confirmButtonColor: '#dc2626',
             focusCancel: true,
         });
