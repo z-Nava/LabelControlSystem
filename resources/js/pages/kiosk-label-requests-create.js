@@ -72,7 +72,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     };
     const setHint = (element, message, colorClass = 'text-slate-500') => {
         if (!element) return;
-        element.className = `mt-2 text-xs ${colorClass}`;
+        element.className = `mt-1 text-sm ${colorClass}`;
         element.textContent = message;
     };
     const selectedTypes = () => [
@@ -99,9 +99,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         partNumber: row.querySelector('.rating-part-number-input')?.value.trim() || '',
         model: row.querySelector('.part-model-input')?.value.trim() || '',
     })).filter((item) => item.partNumber);
-    const formatItems = (items) => items
-        .map((item) => item.model ? `${item.partNumber} (${item.model})` : item.partNumber)
-        .join(', ');
     const modelInputs = () => Array.from(form.querySelectorAll('.mapped-model-input'));
     const lineOptions = Array.from(inputs.line.options).filter((option) => option.value !== '');
 
@@ -146,17 +143,17 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (mappedModel) {
             setHint(
                 modelMappingHint,
-                `Modelo ${mappedModel} obtenido de Master Model Mapping.`,
+                'Modelo completado automáticamente.',
                 'text-emerald-700',
             );
         } else if (status === 'resolved') {
             setHint(
                 modelMappingHint,
-                'El Assembly no tiene un modelo activo en Master Model Mapping; captura el modelo manualmente.',
+                'Puedes capturar el modelo si lo conoces.',
                 'text-amber-700',
             );
         } else {
-            setHint(modelMappingHint, 'Se consultará en Master Model Mapping.');
+            setHint(modelMappingHint, '');
         }
     }
 
@@ -292,7 +289,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     function updateTypeCards() {
         typeCards.forEach((card) => {
             const checkbox = card.querySelector('input[type="checkbox"]');
-            const state = card.querySelector('[data-label-type-state]');
             const isSelected = Boolean(checkbox?.checked);
 
             card.classList.toggle('border-red-300', isSelected);
@@ -300,14 +296,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             card.classList.toggle('ring-1', isSelected);
             card.classList.toggle('ring-red-200', isSelected);
             card.classList.toggle('border-slate-200', !isSelected);
-
-            if (state) {
-                state.textContent = isSelected ? 'Seleccionada' : 'Elegir';
-                state.classList.toggle('bg-red-600', isSelected);
-                state.classList.toggle('text-white', isSelected);
-                state.classList.toggle('bg-slate-100', !isSelected);
-                state.classList.toggle('text-slate-500', !isSelected);
-            }
         });
     }
 
@@ -348,7 +336,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         const mode = byId('folioMode')?.value;
         if (mode === 'lost_rework') {
             inputs.quantity.max = '100000';
-            setHint(quantityHint, 'Captura sólo las etiquetas faltantes de los tipos indicados por la requisición original. Se emitirán folios nuevos sin descontar otra vez la Job.');
+            setHint(quantityHint, 'Captura los juegos faltantes de la requisición original.');
             return true;
         }
         if (availableQuantity !== null) inputs.quantity.max = String(availableQuantity);
@@ -521,7 +509,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             capacity.container.classList.remove('hidden');
             capacity.container.classList.add('grid');
 
-            setHint(jobHint, `Job válido · Assembly ${data.assembly || 'sin dato'}`, 'text-emerald-700');
+            setHint(jobHint, 'Job válido para Empaque.', 'text-emerald-700');
             setHint(quantityHint, `Máximo disponible para solicitar: ${availableQuantity.toLocaleString('es-MX')}.`, availableQuantity > 0 ? 'text-emerald-700' : 'text-red-700');
             validateQuantityAvailability();
             updateFormGuidance();
@@ -681,35 +669,54 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             .replaceAll('>', '&gt;')
             .replaceAll('"', '&quot;')
             .replaceAll("'", '&#039;');
-        const types = selectedTypes().join(' + ');
+        const generalQuantity = inputs.quantity.value;
+        const rows = [];
+        if (inputs.serial.checked) {
+            serialItems().forEach((item) => rows.push({ type: 'Serial', ...item, quantity: generalQuantity }));
+        }
+        if (inputs.rating.checked) {
+            ratingItems().forEach((item) => rows.push({ type: 'Rating', ...item, quantity: generalQuantity }));
+        }
+        if (inputs.inner.checked) {
+            rows.push({ type: 'Inner', partNumber: inputs.innerPartNumber.value, model: inputs.innerModel.value, quantity: generalQuantity });
+        }
+        if (inputs.shipping.checked) {
+            rows.push({ type: 'Shipping', partNumber: inputs.shippingPartNumber.value, model: inputs.shippingModel.value, quantity: inputs.shippingQuantity.value });
+        }
+        const notes = byId('notesInput').value.trim();
         const html = `
-            <div class="text-left text-sm">
-                <ul style="margin:0;padding-left:1rem;display:grid;gap:0.25rem;">
-                    <li><strong>Fecha:</strong> ${escapeHtml(inputs.date.value)}</li>
-                    <li><strong>Línea / Turno:</strong> ${escapeHtml(inputs.line.selectedOptions[0]?.textContent?.trim() || '')} / ${escapeHtml(inputs.shift.selectedOptions[0]?.textContent?.trim() || '')}</li>
-                    <li><strong>Líder:</strong> ${escapeHtml(inputs.leader.value)}</li>
-                    <li><strong>Trabajo:</strong> ${escapeHtml(byId('folioMode').selectedOptions[0]?.textContent?.trim() || '')}</li>
-                    ${byId('folioMode').value === 'lost_rework' ? `<li><strong>Origen:</strong> #${escapeHtml(byId('sourceLabelRequestId').value)} · <strong>Motivo:</strong> ${escapeHtml(byId('reworkReason').value)}</li>` : ''}
-                    <li><strong>Job / Assembly:</strong> ${escapeHtml(inputs.job.value)} / ${escapeHtml(inputs.assembly.value)}</li>
-                    <li><strong>Modelo general:</strong> ${escapeHtml(inputs.model.value || 'Sin dato')}</li>
-                    <li><strong>PO / Destino:</strong> ${escapeHtml(inputs.po.value || 'Sin dato')} / ${escapeHtml(inputs.destination.value || 'Sin dato')}</li>
-                    <li><strong>Tipos:</strong> ${escapeHtml(types)}</li>
-                    <li><strong>Cantidad general:</strong> ${escapeHtml(inputs.quantity.value)}</li>
-                    <li><strong>Cantidad Shipping:</strong> ${escapeHtml(inputs.shipping.checked ? inputs.shippingQuantity.value : 'No requerida')}</li>
-                    <li><strong>Serial (NP / modelo):</strong> ${escapeHtml(inputs.serial.checked ? formatItems(serialItems()) : 'No requerido')}</li>
-                    <li><strong>Rating (NP / modelo):</strong> ${escapeHtml(inputs.rating.checked ? formatItems(ratingItems()) : 'No requerido')}</li>
-                    <li><strong>Inner (NP / modelo):</strong> ${escapeHtml(inputs.inner.checked ? `${inputs.innerPartNumber.value}${inputs.innerModel.value ? ` / ${inputs.innerModel.value}` : ''}` : 'No requerido')}</li>
-                    <li><strong>Shipping (NP / modelo):</strong> ${escapeHtml(inputs.shipping.checked ? `${inputs.shippingPartNumber.value}${inputs.shippingModel.value ? ` / ${inputs.shippingModel.value}` : ''}` : 'No requerido')}</li>
-                </ul>
+            <div class="min-w-0 space-y-4 text-left text-sm text-slate-800">
+                <div class="rounded-lg bg-slate-50 p-3">
+                    <p class="break-all text-lg font-bold">Job ${escapeHtml(inputs.job.value)}</p>
+                    <p>${escapeHtml(inputs.line.selectedOptions[0].textContent.trim())} · ${escapeHtml(inputs.shift.selectedOptions[0].textContent.trim())}</p>
+                    <p>${escapeHtml(inputs.date.value)} · Persona que solicita: ${escapeHtml(inputs.leader.value)}</p>
+                </div>
+                <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div><dt>Tipo de trabajo</dt><dd class="font-semibold">${escapeHtml(byId('folioMode').selectedOptions[0].textContent.trim())}</dd></div>
+                    <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity)}</dd></div>
+                    <div><dt>Ensamble / Modelo</dt><dd class="break-words">${escapeHtml(inputs.assembly.value || '—')} / ${escapeHtml(inputs.model.value || '—')}</dd></div>
+                    <div><dt>PO / Destino</dt><dd class="break-words">${escapeHtml(inputs.po.value || '—')} / ${escapeHtml(inputs.destination.value || '—')}</dd></div>
+                </dl>
+                ${byId('folioMode').value === 'lost_rework' ? `<p class="break-words rounded-lg bg-amber-50 p-3"><strong>Origen #${escapeHtml(byId('sourceLabelRequestId').value)}</strong><br>${escapeHtml(byId('reworkReason').value)}</p>` : ''}
+                <table class="w-full border-collapse">
+                    <caption class="pb-2 text-left font-bold">Etiquetas solicitadas</caption>
+                    <thead class="bg-slate-100"><tr><th scope="col" class="p-2">Tipo</th><th scope="col" class="p-2">NP / Modelo</th><th scope="col" class="p-2 text-right">Cantidad</th></tr></thead>
+                    <tbody>${rows.map((row) => `
+                        <tr class="border-b border-slate-200">
+                            <th scope="row" class="p-2">${escapeHtml(row.type)}</th>
+                            <td class="break-all p-2">${escapeHtml(row.partNumber)}${row.model ? `<br><span class="text-slate-600">${escapeHtml(row.model)}</span>` : ''}</td>
+                            <td class="p-2 text-right font-bold tabular-nums">${escapeHtml(row.quantity)}</td>
+                        </tr>`).join('')}</tbody>
+                </table>
+                ${notes ? `<p class="break-words"><strong>Notas para Label Room</strong><br>${escapeHtml(notes)}</p>` : ''}
             </div>`;
 
         const result = await Swal.fire({
-            title: '¿Confirmas crear la requisición?',
+            title: 'Revisa tu requisición',
             html,
-            icon: 'question',
             showCancelButton: true,
-            confirmButtonText: 'Sí, crear requisición',
-            cancelButtonText: 'Revisar datos',
+            confirmButtonText: 'Confirmar requisición',
+            cancelButtonText: 'Volver a editar',
             confirmButtonColor: '#dc2626',
             focusCancel: true,
         });

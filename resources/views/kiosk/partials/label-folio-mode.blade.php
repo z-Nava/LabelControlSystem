@@ -1,11 +1,13 @@
-<section class="rounded-2xl border border-slate-200 bg-white p-5">
+<section @class([($embedded ?? false) ? 'mt-3 border-t border-slate-200 pt-3' : 'rounded-2xl border border-slate-200 bg-white p-5'])>
     <label for="folioMode" class="block text-sm font-semibold text-slate-900">Tipo de trabajo solicitado</label>
-    <select id="folioMode" name="folio_mode" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5">
+    <select id="folioMode" name="folio_mode" @class(['mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5', 'sm:max-w-md' => $embedded ?? false])>
         @foreach(\App\Models\LabelRequest::FOLIO_MODES as $value => $label)
             <option value="{{ $value }}" @selected(old('folio_mode', 'new') === $value)>{{ $label }}</option>
         @endforeach
     </select>
-    <p class="mt-2 text-sm text-slate-600">En un retrabajo por faltantes, indica la requisición anterior y la cantidad faltante: sus folios permanecen registrados y la nueva solicitud recibirá folios del periodo que libere Label Room.</p>
+    @unless($embedded ?? false)
+        <p class="mt-2 text-sm text-slate-600">En un retrabajo por faltantes, indica la requisición anterior y la cantidad faltante: sus folios permanecen registrados y la nueva solicitud recibirá folios del periodo que libere Label Room.</p>
+    @endunless
     <div id="lostReworkFields" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4">
         <p class="text-sm font-semibold text-amber-950">Reposición por faltantes · tipos de la requisición original</p>
         <p class="mt-1 text-sm text-amber-900">Usa la misma Job y los mismos NP de la requisición original. Captura sólo las piezas faltantes. El turno de arriba identifica quién reporta el faltante.</p>

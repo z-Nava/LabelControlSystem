@@ -11,6 +11,25 @@
 }
 
 @layer components {
+    .kiosk-label-panel {
+        @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5;
+    }
+    .kiosk-label-heading {
+        @apply text-lg font-bold text-slate-900;
+    }
+    .kiosk-label-caption {
+        @apply block min-w-0 text-sm font-semibold text-slate-700;
+    }
+    .kiosk-label-field {
+        @apply mt-1 block min-w-0 w-full scroll-mt-24 rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 [&[readonly]]:bg-slate-100 focus-visible:outline-2 focus-visible:outline-red-600;
+    }
+    .kiosk-label-group {
+        @apply rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4;
+    }
+    .kiosk-label-secondary {
+        @apply min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-red-600;
+    }
+
     .label-review-field {
         @apply mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-2 focus:outline-blue-600;
     }
