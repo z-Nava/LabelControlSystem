@@ -127,7 +127,8 @@ final class LabelRequestReviewData
             return [
                 'message' => $exception->errors()['tasks'][0],
                 'control_url' => route('label_requests.weeks', [
-                    'search' => $rating, 'serial_standard' => $market, 'year' => $year, 'period_number' => $number,
+                    'tab' => 'register',
+                    'label_part_number' => $rating, 'serial_standard' => $market, 'year' => $year, 'period_number' => $number,
                 ]),
             ];
         }

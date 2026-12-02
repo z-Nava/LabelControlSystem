@@ -7,14 +7,11 @@ use App\Models\LabelJobEntry;
 use App\Models\LabelRequest;
 use App\Models\LabelWorkTask;
 use App\Models\ProductionLine;
-use App\Models\RatingAssemblyMapping;
-use App\Models\SerialPeriod;
-use App\Models\SerialRange;
 use App\Models\Shift;
 use App\Services\Labels\LabelFolioService;
+use App\Services\Labels\LabelRequestReadService;
 use App\Services\Labels\LabelRequestReviewData;
 use App\Services\Labels\LabelRoomAdministrationService;
-use App\Support\SerialPeriods;
 use App\Support\SerialStandards;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -153,61 +150,60 @@ class LabelRoomAdministrationController extends Controller
         return back()->with('success', 'Clasificación administrativa actualizada.');
     }
 
-    public function weeks(Request $request)
+    public function weeks(Request $request, LabelRequestReadService $readService)
     {
+        if ($request->query('tab') === 'register') {
+            $identity = $request->has('label_part_number') ? $request->validate($this->periodRules($request)) : null;
+
+            return view('label_requests.weeks', $readService->buildPeriodRegistrationData($identity, $request->session()->getOldInput()));
+        }
+
         $filters = $request->validate([
             'year' => ['nullable', 'integer', 'between:2000,2100'],
             'serial_standard' => ['nullable', Rule::in(SerialStandards::all())],
             'period_number' => ['nullable', 'integer', 'between:1,53'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
-        $today = now(config('app.display_timezone'));
-        $year = $filters['year'] ?? $today->year;
-        $market = $filters['serial_standard'] ?? null;
-        $query = SerialPeriod::query()->where('year', $year)
-            ->when($market, fn ($q, $value) => $q->where('serial_standard', $value))
-            ->when($filters['period_number'] ?? null, fn ($q, $number) => $q->where('period_number', $number))
-            ->when($filters['search'] ?? null, fn ($q, $term) => $q->where('label_part_number', 'like', "%{$term}%"));
-        $ranges = SerialRange::with(['period', 'labelRequest.line', 'labelRequest.shift', 'tasks.assignee', 'tasks.printedShift'])
-            ->whereIn('serial_week_id', (clone $query)->select('id'))->orderByDesc('id')->paginate(30, ['*'], 'ranges_page')->withQueryString();
+        $history = $request->query('tab') === 'history' || (! $request->has('tab') && $request->has('ranges_page'));
 
-        return view('label_requests.weeks', [
-            'periods' => $query->orderByDesc('period_number')->orderBy('label_part_number')->paginate(20, ['*'], 'periods_page')->withQueryString(),
-            'ranges' => $ranges, 'filters' => $filters, 'year' => $year,
-            'markets' => SerialStandards::all(),
-            'ratingOptions' => RatingAssemblyMapping::query()->active()
-                ->whereNotNull('rating_part_number')->where('rating_part_number', '!=', '')
-                ->select('rating_part_number', 'market')->distinct()
-                ->orderBy('rating_part_number')->orderBy('market')->get()
-                ->groupBy('rating_part_number')
-                ->map(fn ($mappings) => [
-                    'part' => $mappings->first()->rating_part_number,
-                    'markets' => $mappings->pluck('market')->unique()->values()->all(),
-                ])->values(),
+        return view('label_requests.weeks', $readService->buildPeriodControlData($filters, $history));
+    }
+
+    public function registerPeriod(Request $request)
+    {
+        return redirect()->route('label_requests.weeks', [
+            'tab' => 'register', ...$request->only(['label_part_number', 'serial_standard', 'year', 'period_number']),
         ]);
+    }
+
+    private function periodRules(Request $request): array
+    {
+        $market = $request->input('serial_standard');
+        $monthly = is_string($market) && SerialStandards::isInternational($market);
+
+        return [
+            'label_part_number' => ['required', 'string', 'max:80'],
+            'serial_standard' => ['required', Rule::in(SerialStandards::all())],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'period_number' => ['required', 'integer', $monthly ? 'between:1,12' : 'between:1,53'],
+        ];
     }
 
     public function initializeWeek(Request $request, LabelFolioService $service)
     {
         $data = $request->validate([
-            'label_part_number' => ['required', 'string', 'max:80'],
-            'serial_standard' => ['required', Rule::in(SerialStandards::all())],
-            'year' => ['required', 'integer', 'between:2000,2100'],
-            'period_number' => ['required', 'integer', 'between:1,53'],
+            ...$this->periodRules($request),
             'control_week' => ['nullable', 'integer', 'between:1,53'],
             'last_serial_number' => ['required', 'integer', 'min:0', 'max:4294967294'],
             'opening_notes' => ['required', 'string', 'max:2000'],
             'history_checked' => ['accepted'],
         ]);
-        $maximum = SerialPeriods::maximum(SerialPeriods::forMarket($data['serial_standard']));
-        if ((int) $data['period_number'] > $maximum) {
-            throw ValidationException::withMessages([
-                'period_number' => "El periodo máximo para {$data['serial_standard']} es {$maximum}.",
-            ]);
-        }
-        $service->initialize($data, $request->user());
+        $period = $service->initialize($data, $request->user());
 
-        return back()->with('success', 'Control de periodo actualizado con el último folio verificado.');
+        return redirect()->route('label_requests.weeks', [
+            'search' => $period->label_part_number, 'serial_standard' => $period->serial_standard,
+            'year' => $period->year, 'period_number' => $period->period_number,
+        ], 303)->with('success', "Control guardado para {$period->label_part_number} · {$period->serial_standard} · {$period->period_label} de {$period->year}.");
     }
 
     public function jobs(Request $request)

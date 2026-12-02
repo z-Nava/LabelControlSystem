@@ -169,9 +169,9 @@ class LabelFolioService
         ]);
     }
 
-    private function minimumVerifiedFolio(SerialPeriod $record): int
+    public function minimumVerifiedFolio(SerialPeriod $record): int
     {
-        $minimum = $this->highWater($record);
+        $minimum = $record->exists ? $this->highWater($record) : 0;
 
         if ($record->period_type !== SerialPeriods::WEEK) {
             return $minimum;
