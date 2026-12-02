@@ -21,7 +21,7 @@
             <a href="{{ route('label_requests.weeks', $filters) }}" @if($tab === 'periods') aria-current="page" @endif class="folio-tab">Consecutivos</a>
             <a href="{{ route('label_requests.weeks', [...$filters, 'tab' => 'history']) }}" @if($tab === 'history') aria-current="page" @endif class="folio-tab">Historial de rangos</a>
             @if($registering)
-                <span aria-current="page" class="folio-tab">{{ ($period['exists'] ?? false) ? 'Registrar avance' : 'Registrar último folio' }}</span>
+                <span aria-current="page" class="folio-tab">{{ ($period['exists'] ?? false) ? 'Consultar periodo' : 'Registrar último folio' }}</span>
             @endif
         </nav>
 
@@ -82,58 +82,65 @@
                 </div>
                 <a href="{{ route('label_requests.weeks', ['tab' => 'register']) }}" class="folio-link">Elegir otro periodo</a>
             </div>
-            <form method="POST" action="{{ route('label_requests.weeks.initialize') }}" class="space-y-5 p-4 sm:p-6">
-                @csrf
-                @foreach($period['identity'] as $name => $value)
-                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-                @endforeach
-                @if($catalogWarning)
-                    <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ $catalogWarning }} Verifica el mercado en tu referencia.</p>
-                @endif
-                <div class="grid gap-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:grid-cols-3 sm:items-end">
-                    <div>
-                        <div class="text-sm font-medium text-slate-700">{{ !$period['exists'] && $minimum > 0 ? 'Último folio histórico' : 'Último registrado' }}</div>
-                        @if($period['exists'] || $minimum > 0)
-                            <p class="mt-1 text-2xl font-bold tabular-nums">{{ number_format($minimum) }}</p>
-                        @else
-                            <p class="mt-1 font-semibold">Sin registro</p>
-                        @endif
-                    </div>
-                    <label class="text-sm font-semibold">Último folio verificado
-                        <input id="verified-folio" name="last_serial_number" type="number" min="{{ $minimum }}" max="{{ $maximumVerified }}" value="{{ old('last_serial_number') }}" required aria-describedby="verified-help" class="label-review-field">
-                    </label>
-                    <div>
-                        <div class="text-sm font-semibold text-blue-900">Siguiente folio</div>
-                        <output for="verified-folio" id="next-folio" class="mt-1 block text-2xl font-bold tabular-nums text-blue-800">—</output>
-                    </div>
+            @if($period['exists'])
+                <div class="space-y-5 p-4 sm:p-6">
+                    <p role="status" class="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">Este periodo ya tiene control de consecutivos. Los folios se actualizan automáticamente al liberar las requisiciones.</p>
+                    <dl class="grid gap-4 sm:grid-cols-2">
+                        <div><dt class="text-sm text-slate-700">Último registrado</dt><dd class="mt-1 text-2xl font-bold tabular-nums">{{ number_format($minimum) }}</dd></div>
+                        <div><dt class="text-sm text-slate-700">Siguiente folio</dt><dd class="mt-1 text-2xl font-bold tabular-nums text-blue-800">{{ $period['next'] }}</dd></div>
+                    </dl>
+                    <a href="{{ route('label_requests.weeks') }}" class="folio-link">Volver a consecutivos</a>
                 </div>
-                <p id="verified-help" class="text-sm text-slate-600">{{ $minimum > 0 ? 'El folio verificado debe ser igual o mayor que '.number_format($minimum).'.' : 'Captura 0 únicamente si no hubo impresiones en este periodo.' }} El rango se reserva al liberar la requisición.</p>
-                @if($period['exists'])
-                    <p class="text-sm text-slate-600">Semana operativa inicial <strong>{{ $period['week'] }}</strong></p>
-                @else
+            @else
+                <form method="POST" action="{{ route('label_requests.weeks.initialize') }}" class="space-y-5 p-4 sm:p-6">
+                    @csrf
+                    @foreach($period['identity'] as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    @if($catalogWarning)
+                        <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ $catalogWarning }} Verifica el mercado en tu referencia.</p>
+                    @endif
+                    <div class="grid gap-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:grid-cols-3 sm:items-end">
+                        <div>
+                            <div class="text-sm font-medium text-slate-700">{{ $minimum > 0 ? 'Último folio histórico' : 'Último registrado' }}</div>
+                            @if($minimum > 0)
+                                <p class="mt-1 text-2xl font-bold tabular-nums">{{ number_format($minimum) }}</p>
+                            @else
+                                <p class="mt-1 font-semibold">Sin registro</p>
+                            @endif
+                        </div>
+                        <label class="text-sm font-semibold">Último folio verificado
+                            <input id="verified-folio" name="last_serial_number" type="number" min="{{ $minimum }}" max="{{ $maximumVerified }}" value="{{ old('last_serial_number') }}" required aria-describedby="verified-help" class="label-review-field">
+                        </label>
+                        <div>
+                            <div class="text-sm font-semibold text-blue-900">Siguiente folio</div>
+                            <output for="verified-folio" id="next-folio" class="mt-1 block text-2xl font-bold tabular-nums text-blue-800">—</output>
+                        </div>
+                    </div>
+                    <p id="verified-help" class="text-sm text-slate-600">{{ $minimum > 0 ? 'El folio verificado debe ser igual o mayor que '.number_format($minimum).'.' : 'Captura 0 únicamente si no hubo impresiones en este periodo.' }} El rango se reserva al liberar la requisición.</p>
                     <details @if($errors->has('control_week')) open @endif class="text-sm">
                         <summary class="w-fit cursor-pointer font-semibold text-slate-700">Referencia operativa del alta</summary>
                         <label class="mt-3 block max-w-xs">Semana operativa inicial
                             <input name="control_week" type="number" min="1" max="53" value="{{ old('control_week', $currentWeek) }}" class="label-review-field">
                         </label>
                     </details>
-                @endif
-                <label class="block text-sm font-semibold">Referencia y motivo
-                    <textarea name="opening_notes" maxlength="2000" required rows="2" placeholder="Hoja de Excel o registro físico que consultaste y motivo del registro" class="label-review-field">{{ old('opening_notes') }}</textarea>
-                </label>
-                <label class="flex items-start gap-3 text-sm">
-                    <input type="checkbox" name="history_checked" value="1" @checked(old('history_checked')) required class="size-5 shrink-0 accent-blue-700">
-                    Verifiqué el mercado y el último folio de este periodo contra Excel o el registro físico.
-                </label>
-                <div class="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4">
-                    @if($minimum <= $maximumVerified)
-                        <button class="folio-primary">{{ $period['exists'] ? 'Guardar avance' : 'Guardar control' }}</button>
-                    @else
-                        <p class="text-sm font-semibold">Se agotaron los folios de este periodo.</p>
-                    @endif
-                    <a href="{{ route('label_requests.weeks') }}" class="folio-link">Cancelar</a>
-                </div>
-            </form>
+                    <label class="block text-sm font-semibold">Referencia y motivo
+                        <textarea name="opening_notes" maxlength="2000" required rows="2" placeholder="Hoja de Excel o registro físico que consultaste y motivo del registro" class="label-review-field">{{ old('opening_notes') }}</textarea>
+                    </label>
+                    <label class="flex items-start gap-3 text-sm">
+                        <input type="checkbox" name="history_checked" value="1" @checked(old('history_checked')) required class="size-5 shrink-0 accent-blue-700">
+                        Verifiqué el mercado y el último folio de este periodo contra Excel o el registro físico.
+                    </label>
+                    <div class="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4">
+                        @if($minimum <= $maximumVerified)
+                            <button class="folio-primary">Guardar control</button>
+                        @else
+                            <p class="text-sm font-semibold">Se agotaron los folios de este periodo.</p>
+                        @endif
+                        <a href="{{ route('label_requests.weeks') }}" class="folio-link">Cancelar</a>
+                    </div>
+                </form>
+            @endif
         @elseif(!$registering)
             <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6">
                 <h2 class="text-base font-bold">{{ $tab === 'history' ? 'Rangos reservados' : 'Consecutivos por NP Rating' }}
@@ -212,7 +219,7 @@
                             <span class="ml-2 font-normal text-slate-600">{{ $group['count_label'] }}</span>
                         </h3>
                         <div aria-hidden="true" class="folio-column-head folio-period-grid border-t border-slate-200">
-                            <span>Mercado</span><span>Periodo</span><span>Último registrado</span><span>Siguiente folio</span><span></span>
+                            <span>Mercado</span><span>Periodo</span><span>Último registrado</span><span>Siguiente folio</span>
                         </div>
                         <ul class="divide-y divide-slate-100 border-t border-slate-200">
                             @foreach($group['periods'] as $period)
@@ -228,11 +235,6 @@
                                     </div>
                                     <div><span class="folio-mobile-label">Último registrado</span><span class="tabular-nums">{{ $period['last'] }}</span></div>
                                     <div><span class="folio-mobile-label">Siguiente folio</span><strong class="text-lg tabular-nums text-blue-800">{{ $period['next'] }}</strong></div>
-                                    <div class="col-span-2 text-sm md:col-span-1 md:text-right">
-                                        @if($period['advance_url'])
-                                            <a class="folio-link inline-flex min-h-10 items-center" href="{{ $period['advance_url'] }}">Registrar avance<span class="sr-only"> para {{ $rating }}, {{ $period['market'] }}, {{ $period['label'] }} de {{ $period['year'] }}</span></a>
-                                        @endif
-                                    </div>
                                 </li>
                             @endforeach
                         </ul>

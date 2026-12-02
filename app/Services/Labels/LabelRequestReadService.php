@@ -229,7 +229,8 @@ class LabelRequestReadService
             ...$data,
             'period' => [
                 'identity' => $period->only('label_part_number', 'serial_standard', 'year', 'period_number'),
-                'label' => $period->period_label, 'exists' => $period->exists, 'week' => $period->week,
+                'label' => $period->period_label, 'exists' => $period->exists,
+                'next' => $minimum < LabelFolioService::MAX_FOLIO ? number_format($minimum + 1) : 'Agotado',
             ],
             'minimum' => $minimum, 'maximumVerified' => LabelFolioService::MAX_FOLIO - 1,
             'catalogWarning' => $warning, 'currentWeek' => now(config('app.display_timezone'))->isoWeek(),
@@ -281,9 +282,6 @@ class LabelRequestReadService
             'notes' => $period->opening_notes ?: 'Sin referencia registrada.',
             'last' => number_format($last),
             'next' => $last < LabelFolioService::MAX_FOLIO ? number_format($last + 1) : 'Agotado',
-            'advance_url' => $period->serial_standard && $period->period_type && $period->period_number
-                ? route('label_requests.weeks', ['tab' => 'register', ...$period->only('label_part_number', 'serial_standard', 'year', 'period_number')])
-                : null,
         ];
     }
 
