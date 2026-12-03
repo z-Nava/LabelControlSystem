@@ -4,7 +4,10 @@
 <div class="space-y-4">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Requisición de etiquetas</h1>
-        <a href="{{ route('kiosk.dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-slate-700 underline underline-offset-4 hover:bg-white">Volver al menú</a>
+        <nav class="flex flex-wrap items-center gap-2" aria-label="Acciones de requisición">
+            <a href="{{ route('kiosk.label_requests.rework') }}" class="kiosk-label-primary">Solicitar retrabajo</a>
+            <a href="{{ route('kiosk.dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-slate-700 underline underline-offset-4 hover:bg-white">Volver al menú</a>
+        </nav>
     </header>
 
     @include('kiosk.partials.form-errors')

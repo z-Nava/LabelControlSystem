@@ -26,6 +26,9 @@
     .kiosk-label-group {
         @apply rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4;
     }
+    .kiosk-label-primary {
+        @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600;
+    }
     .kiosk-label-secondary {
         @apply min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-red-600;
     }

@@ -11,7 +11,7 @@
                     <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">LPK</span>
                 @endif
                 @if($labelRequest->isLostLabelRework())
-                    <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Reposición por faltantes</span>
+                    <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Retrabajo de etiquetas</span>
                 @endif
                 <span class="inline-flex rounded-full border px-3 py-1 text-xs font-semibold {{ $labelRequest->status_badge_classes }}">{{ $labelRequest->status_label }}</span>
             </div>
@@ -27,13 +27,13 @@
 
     @if($labelRequest->isLostLabelRework())
         <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            <div class="font-semibold">Retrabajo con folios nuevos · origen <a class="underline" href="{{ route('label_requests.show', $labelRequest->source_label_request_id) }}">requisición #{{ $labelRequest->source_label_request_id }}</a></div>
+            <div class="font-semibold">Retrabajo de etiquetas · origen <a class="underline" href="{{ route('label_requests.show', $labelRequest->source_label_request_id) }}">requisición #{{ $labelRequest->source_label_request_id }}</a></div>
             <div class="mt-1">Turno que reporta: {{ $labelRequest->shift?->code ?: '—' }}. Motivo: {{ $labelRequest->rework_reason }}</div>
-            <div class="mt-1">Los folios anteriores siguen registrados. Esta reposición usa el periodo autorizado al liberar la solicitud.</div>
+            <div class="mt-1">Serial y Rating reciben folios nuevos en el periodo autorizado por Label Room.</div>
         </div>
     @elseif($labelRequest->lostLabelReworks->isNotEmpty())
         <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-            <span class="font-semibold">Reposiciones vinculadas:</span>
+            <span class="font-semibold">Retrabajos vinculados:</span>
             @foreach($labelRequest->lostLabelReworks as $rework)
                 <a class="ml-2 text-blue-700 underline" href="{{ route('label_requests.show', $rework) }}">#{{ $rework->id }}</a>
             @endforeach
@@ -63,7 +63,7 @@
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div class="text-xs uppercase tracking-wide text-slate-500">Solicitud</div>
             <div class="mt-1 font-semibold">{{ implode(' + ', $labelRequest->requestedLabelTypes()) ?: 'Sin tipo' }}</div>
-            <div class="text-slate-700">{{ $labelRequest->isLostLabelRework() ? 'Juegos faltantes' : ($hasGroupedLpkDetails ? 'Reserva total por Jobs' : 'Cantidad general') }}: {{ number_format($labelRequest->quantity_requested) }}</div>
+            <div class="text-slate-700">{{ $labelRequest->isLostLabelRework() ? 'Cantidad de producción' : ($hasGroupedLpkDetails ? 'Reserva total por Jobs' : 'Cantidad general') }}: {{ number_format($labelRequest->quantity_requested) }}</div>
             <div class="text-slate-700">{{ $hasGroupedLpkDetails ? 'Grupos Shipping' : 'Cantidad Shipping' }}: {{ $hasGroupedLpkDetails ? $labelRequest->lpkShippingGroups->count() : ($labelRequest->include_shipping ? number_format($labelRequest->shipping_quantity ?? $labelRequest->quantity_requested) : 'No requerida') }}</div>
             <div class="text-slate-700">
                 Mercado / periodo serial:

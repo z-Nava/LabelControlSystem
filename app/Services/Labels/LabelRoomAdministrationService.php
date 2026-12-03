@@ -73,16 +73,16 @@ class LabelRoomAdministrationService
         if (! in_array($request->folio_mode, array_keys(LabelRequest::FOLIO_MODES), true)) {
             throw ValidationException::withMessages(['folio_mode' => 'Este tipo de trabajo ya no se puede liberar desde la aplicación.']);
         }
+        $lines = $this->definitions->forRequest($request);
         if ($request->isLostLabelRework()) {
             $source = LabelRequest::query()->whereKey($request->source_label_request_id)
                 ->when($lockSources, fn ($query) => $query->lockForUpdate())->first();
             if (! $source) {
                 throw ValidationException::withMessages(['source_label_request_id' => 'La requisición original no está disponible.']);
             }
-            $this->lostLabelReworks->assertValid($request, $source);
+            $this->lostLabelReworks->assertValid($request, $source, $lines);
         }
 
-        $lines = $this->definitions->forRequest($request);
         if ($lines->isEmpty() || $lines->keys()->sort()->values()->all() !== collect(array_keys($data['tasks'] ?? []))->sort()->values()->all()) {
             throw ValidationException::withMessages(['tasks' => 'El detalle cambió. Abre nuevamente la revisión de la requisición.']);
         }
@@ -128,7 +128,8 @@ class LabelRoomAdministrationService
                     ]);
                 }
 
-                if ($line['label_type'] === 'serial') {
+                // A traced Serial can be selected independently of its original Rating.
+                if ($line['label_type'] === 'serial' && ! isset($request->catalog_context[$key]['source_task_id'])) {
                     $matchingRatings = $lines->where('label_type', 'rating')
                         ->where('job_number', $line['job_number'])
                         ->where('model', $line['model']);

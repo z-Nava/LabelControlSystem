@@ -12,9 +12,9 @@
         </p>
         @if($summary['is_rework'])
             <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-                <strong>Reposición por faltantes de la requisición #{{ $summary['source_id'] }}</strong>
+                <strong>Retrabajo de etiquetas de la requisición #{{ $summary['source_id'] }}</strong>
                 <p>Motivo: {{ $summary['rework_reason'] }}</p>
-                <p>Verifica el periodo actual. Al liberar se emiten folios nuevos y se conservan los rangos anteriores.</p>
+                <p>Serial y Rating reciben folios nuevos. Shipping e Inner se liberan sin folios.</p>
             </div>
         @endif
     </header>

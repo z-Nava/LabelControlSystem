@@ -67,7 +67,8 @@ class LabelWorkDefinitionService
             if ($line['catalog_rating']) {
                 $line['rating_part_number'] = $line['catalog_rating'];
                 $line['rating_options'] = [$snapshot];
-                $line['assembly_number'] = $snapshot['assembly_part_number'];
+                $line['assembly_number'] = $snapshot['assembly_part_number'] ?? $assembly;
+                $line['folio_family'] = $snapshot['folio_family'] ?? $family;
             }
             $line['requires_folios'] = in_array($line['label_type'], ['serial', 'rating'], true);
 

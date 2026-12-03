@@ -1,7 +1,6 @@
 import Swal from '../lib/sweetalert';
 import { mountCatalogPicker } from './utils/label-catalog';
 import { debounce } from './utils/debounce';
-import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
 (function initializeKioskLabelRequestCreateForm() {
     const form = document.getElementById('kioskLabelRequestCreate');
@@ -333,12 +332,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
     function validateQuantityAvailability() {
         inputs.quantity.setCustomValidity('');
-        const mode = byId('folioMode')?.value;
-        if (mode === 'lost_rework') {
-            inputs.quantity.max = '100000';
-            setHint(quantityHint, 'Captura los juegos faltantes de la requisición original.');
-            return true;
-        }
         if (availableQuantity !== null) inputs.quantity.max = String(availableQuantity);
 
         if (availableQuantity === null) {
@@ -647,7 +640,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     });
     inputs.job.addEventListener('change', lookupJob);
 
-    byId('folioMode')?.addEventListener('change', () => { validateQuantityAvailability(); updateFormGuidance(); });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -692,12 +684,10 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
                     <p>${escapeHtml(inputs.date.value)} · Persona que solicita: ${escapeHtml(inputs.leader.value)}</p>
                 </div>
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
-                    <div><dt>Tipo de trabajo</dt><dd class="font-semibold">${escapeHtml(byId('folioMode').selectedOptions[0].textContent.trim())}</dd></div>
                     <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity)}</dd></div>
                     <div><dt>Ensamble / Modelo</dt><dd class="break-words">${escapeHtml(inputs.assembly.value || '—')} / ${escapeHtml(inputs.model.value || '—')}</dd></div>
                     <div><dt>PO / Destino</dt><dd class="break-words">${escapeHtml(inputs.po.value || '—')} / ${escapeHtml(inputs.destination.value || '—')}</dd></div>
                 </dl>
-                ${byId('folioMode').value === 'lost_rework' ? `<p class="break-words rounded-lg bg-amber-50 p-3"><strong>Origen #${escapeHtml(byId('sourceLabelRequestId').value)}</strong><br>${escapeHtml(byId('reworkReason').value)}</p>` : ''}
                 <table class="w-full border-collapse">
                     <caption class="pb-2 text-left font-bold">Etiquetas solicitadas</caption>
                     <thead class="bg-slate-100"><tr><th scope="col" class="p-2">Tipo</th><th scope="col" class="p-2">NP / Modelo</th><th scope="col" class="p-2 text-right">Cantidad</th></tr></thead>
@@ -724,7 +714,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (result.isConfirmed) form.submit();
     });
 
-    mountLostLabelReworkFields(form, () => { validateQuantityAvailability(); updateFormGuidance(); });
     updateRemoveSerialButtons();
     updateRemoveRatingButtons();
     syncConditionalFields();

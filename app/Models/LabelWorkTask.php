@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +21,12 @@ class LabelWorkTask extends Model
         'work_date' => 'date',
         'completed_at' => 'datetime',
     ];
+
+    public function scopeAvailableForRework(Builder $query): Builder
+    {
+        return $query->where('status', 'completed')
+            ->whereIn('label_type', ['serial', 'rating', 'inner', 'shipping']);
+    }
 
     public function labelRequest(): BelongsTo
     {

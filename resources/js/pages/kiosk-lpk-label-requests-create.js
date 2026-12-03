@@ -1,6 +1,5 @@
 import Swal from '../lib/sweetalert';
 import { mountCatalogPicker } from './utils/label-catalog';
-import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
 (() => {
     const form = document.getElementById('kioskLpkLabelRequestCreate');
@@ -18,7 +17,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     const jobCatalogs = new WeakMap();
     const catalogPickers = new Map();
     let lookupSequence = 0;
-    let reworkSourceTypes = null;
 
     const normalize = (value) => String(value || '').trim().toUpperCase();
     const field = (container, name) => container.querySelector(`[data-field="${name}"]`);
@@ -247,7 +245,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         const quantityInput = field(item, 'quantity');
         const available = Number(jobInput.dataset.availableQuantity);
         quantityInput.setCustomValidity('');
-        if (document.getElementById('folioMode')?.value === 'lost_rework') return;
 
         if (
             jobInput.dataset.validatedJob
@@ -256,33 +253,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         ) {
             quantityInput.setCustomValidity(`La cantidad no puede superar la disponibilidad del Job (${available}).`);
         }
-    }
-
-    function applyReworkTypeConstraints(sourceData = null) {
-        const active = document.getElementById('folioMode')?.value === 'lost_rework';
-
-        reworkSourceTypes = active && Array.isArray(sourceData?.label_types)
-            ? [...new Set(sourceData.label_types.map((type) => String(type).toLowerCase()))].sort()
-            : null;
-
-        const allowed = new Set(reworkSourceTypes || []);
-        form.querySelectorAll('[data-field="label_type"]').forEach((select) => {
-            Array.from(select.options).forEach((option) => {
-                option.disabled = active && !allowed.has(option.value);
-            });
-
-            if (active && allowed.size && !allowed.has(select.value)) {
-                select.value = reworkSourceTypes[0];
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        });
-
-        const addLabelButton = document.getElementById('addLpkLabelGroup');
-        addLabelButton.disabled = active && !allowed.size;
-        addLabelButton.classList.toggle('cursor-not-allowed', addLabelButton.disabled);
-        addLabelButton.classList.toggle('opacity-50', addLabelButton.disabled);
-        shippingFields.disabled = active;
-        shippingFields.hidden = active;
     }
 
     async function fetchJob(jobNumber) {
@@ -356,8 +326,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
             const isShipping = Boolean(input.closest('.lpk-shipping-item'));
             const detail = data.assembly ? ` · ${data.assembly}` : '';
-            const availability = document.getElementById('folioMode')?.value === 'lost_rework' ? 'Job válido · reposición con folios nuevos'
-                : isShipping ? 'Job válido (informativo)'
+            const availability = isShipping ? 'Job válido (informativo)'
                 : `Job válido · disponible ${Number(data.available_quantity || 0).toLocaleString('es-MX')}`;
             setStatus(input, `${availability}${detail}`, 'text-emerald-700');
             setJobModelState(input, data.mapped_model, { status: 'resolved' });
@@ -406,9 +375,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         syncShippingRequirements();
         const reservations = productionReservations();
         document.getElementById('lpkReservationSummary').hidden = !reservations.size;
-        document.getElementById('lpkReservationHeading').textContent = document.getElementById('folioMode').value === 'lost_rework'
-            ? 'Juegos faltantes por Job'
-            : 'Reserva por Job · se toma la cantidad mayor';
+        document.getElementById('lpkReservationHeading').textContent = 'Reserva por Job · se toma la cantidad mayor';
         document.getElementById('lpkPreviewReservations').textContent =
             Array.from(reservations, ([job, quantity]) => `${job} · ${quantity.toLocaleString('es-MX')}`).join('\n');
     }
@@ -436,7 +403,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     document.getElementById('addLpkLabelGroup').addEventListener('click', () => {
         const group = appendTemplate(labelGroupTemplate, labelGroupsContainer);
         ensureGroupHasItem(group, false);
-        applyReworkTypeConstraints(reworkSourceTypes ? { label_types: reworkSourceTypes } : null);
         reindexForm();
         field(group.querySelector('.lpk-label-item'), 'job_number').focus();
     });
@@ -508,10 +474,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
 
     document.getElementById('lineTypeFilter').addEventListener('change', filterLines);
 
-    document.getElementById('folioMode')?.addEventListener('change', () => {
-        form.querySelectorAll('[data-validated-job]').forEach(validateQuantityForRow);
-        form.querySelectorAll('.lpk-label-group, .lpk-shipping-group').forEach((group) => refreshGroupCatalog(group, false));
-    });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -537,28 +499,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             return;
         }
 
-        if (document.getElementById('folioMode').value === 'lost_rework') {
-            const types = [...new Set([...labelGroupsContainer.querySelectorAll('[data-field="label_type"]')]
-                .map((input) => input.value))].sort();
-            if (types.includes('inner') || !types.some((type) => ['serial', 'rating'].includes(type))) {
-                await Swal.fire({
-                    icon: 'warning',
-                    title: 'Captura las etiquetas con folio',
-                    text: 'La reposición LPK sólo puede incluir grupos Serial o Rating, sin Inner ni Shipping.',
-                    confirmButtonColor: '#dc2626',
-                });
-                return;
-            }
-            if (reworkSourceTypes && types.join('|') !== reworkSourceTypes.join('|')) {
-                await Swal.fire({
-                    icon: 'warning',
-                    title: 'Revisa los tipos de etiqueta',
-                    text: 'El retrabajo debe conservar los tipos Serial y/o Rating de la requisición original.',
-                    confirmButtonColor: '#dc2626',
-                });
-                return;
-            }
-        }
 
         groups.forEach((group) => refreshGroupCatalog(group, false));
         if (!form.reportValidity()) return;
@@ -576,10 +516,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         const operation = addText(review, 'div', 'rounded-lg bg-slate-50 p-3', '');
         addText(operation, 'p', 'font-bold', `${selectedText('lineSelect')} · ${selectedText('shiftSelect')}`);
         addText(operation, 'p', '', `${document.getElementById('requestDate').value} · Persona que solicita: ${document.getElementById('leaderName').value}`);
-        addText(operation, 'p', '', selectedText('folioMode'));
-        if (document.getElementById('folioMode').value === 'lost_rework') {
-            addText(operation, 'p', 'break-words', `Origen #${document.getElementById('sourceLabelRequestId').value} · ${document.getElementById('reworkReason').value}`);
-        }
 
         groups.forEach((group) => {
             const shipping = group === shippingGroup;
@@ -623,10 +559,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (result.isConfirmed) form.submit();
     });
 
-    mountLostLabelReworkFields(form, (sourceData) => {
-        applyReworkTypeConstraints(sourceData);
-        form.querySelectorAll('[data-validated-job]').forEach(validateQuantityForRow);
-    });
     const selectedLineType = document.getElementById('lineSelect').selectedOptions[0]?.dataset?.lineType || '';
     if (selectedLineType) document.getElementById('lineTypeFilter').value = selectedLineType;
     reindexForm();

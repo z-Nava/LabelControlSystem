@@ -29,10 +29,10 @@
 
     <dl class="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
         <div>
-            <dt class="text-xs text-slate-500">{{ $labelRequest->isLostLabelRework() ? 'Juegos faltantes' : ($row['hasGroupedLpkDetails'] ? 'Reserva Jobs' : 'Cantidad general') }}</dt>
+            <dt class="text-xs text-slate-500">{{ $labelRequest->isLostLabelRework() ? 'Cantidad de producción' : ($row['hasGroupedLpkDetails'] ? 'Reserva Jobs' : 'Cantidad general') }}</dt>
             <dd class="font-semibold text-slate-900">{{ number_format($labelRequest->quantity_requested) }}</dd>
             @if($labelRequest->isLostLabelRework())
-                <dd class="text-xs text-amber-800">Reposición · origen #{{ $labelRequest->source_label_request_id }}</dd>
+                <dd class="text-xs text-amber-800">Retrabajo · origen #{{ $labelRequest->source_label_request_id }}</dd>
             @endif
             @if($row['hasGroupedLpkDetails'])
                 <dd class="text-xs text-slate-600">Shipping · {{ $labelRequest->lpkShippingGroups->count() }} grupo(s)</dd>

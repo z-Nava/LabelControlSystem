@@ -12,9 +12,10 @@
             <select id="lineSelect" name="line_id" required class="kiosk-label-field">
                 <option value="">Selecciona una línea</option>
                 @foreach($lines as $line)
-                    <option value="{{ $line->id }}" data-line-type="{{ $line->line_type }}" @selected((string) old('line_id', $kioskUser->production_line_id) === (string) $line->id)>{{ $line->code }} · {{ $line->line_type }}</option>
+                    <option value="{{ $line->id }}" data-line-type="{{ $line->line_type }}" @selected((string) old('line_id', $defaultLine ?? $kioskUser->production_line_id) === (string) $line->id)>{{ $line->code }} · {{ $line->line_type }}</option>
                 @endforeach
             </select>
+            @unless($hideLineFilter ?? false)
             <details>
                 <summary class="w-fit cursor-pointer py-2 text-sm font-medium text-slate-700 underline underline-offset-2">Filtrar líneas por tipo</summary>
                 <label class="kiosk-label-caption">Tipo de línea
@@ -27,15 +28,15 @@
                 </label>
                 <p id="lineTypeHint" class="mt-1 text-sm text-slate-600"></p>
             </details>
+            @endunless
         </div>
         <label class="kiosk-label-caption">Turno
             <select id="shiftSelect" name="shift_id" required class="kiosk-label-field">
                 <option value="">Selecciona un turno</option>
                 @foreach($shifts as $shift)
-                    <option value="{{ $shift->id }}" @selected((string) old('shift_id', $kioskUser->shift_id) === (string) $shift->id)>{{ $shift->code }} · {{ $shift->name }}</option>
+                    <option value="{{ $shift->id }}" @selected((string) old('shift_id', $defaultShift ?? $kioskUser->shift_id) === (string) $shift->id)>{{ $shift->code }} · {{ $shift->name }}</option>
                 @endforeach
             </select>
         </label>
     </div>
-    @include('kiosk.partials.label-folio-mode', ['embedded' => true])
 </section>

@@ -20,7 +20,7 @@ class LabelRequest extends Model
 
     public const FOLIO_MODES = [
         'new' => 'Folios nuevos',
-        self::FOLIO_MODE_LOST_REWORK => 'Retrabajo por faltantes · folios nuevos',
+        self::FOLIO_MODE_LOST_REWORK => 'Retrabajo de etiquetas',
     ];
 
     public const JOB_STATUSES = ['P' => 'Pendiente', 'C' => 'Corriendo', 'RE' => 'Reetiquetado', 'OF' => 'Orden finalizada'];

@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Kiosk;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Kiosk\StoreKioskLabelRequestRequest;
+use App\Http\Requests\Kiosk\StoreLabelReworkRequest;
 use App\Http\Requests\Kiosk\StoreKioskLpkLabelRequestRequest;
 use App\Http\Requests\Labels\LookupOracleLabelJobRequest;
 use App\Models\LabelRequest;
 use App\Models\User;
 use App\Services\Kiosk\KioskRequisitionPrintService;
+use App\Services\Labels\KioskLabelReworkService;
 use App\Services\Labels\LabelRequestReadService;
 use App\Services\Labels\LabelRequestService;
 use App\Services\Labels\LostLabelReworkService;
@@ -66,42 +68,47 @@ class KioskLabelRequestController extends Controller
         );
     }
 
-    public function lookupReworkSource(Request $request): JsonResponse
+    public function rework(Request $request): View
     {
-        $data = $request->validate([
-            'source_label_request_reference' => ['required', 'string', 'max:40', 'regex:/^[0-9A-Za-z\-]+$/'],
-            'request_kind' => ['required', 'in:standard,lpk'],
+        $kind = $this->reworkKind($request);
+        $reference = strtoupper(trim($request->validate(['q' => ['nullable', 'string', 'max:40']])['q'] ?? ''));
+        $results = $reference === '' ? null : $this->lostLabelReworks->search($reference, $kind)
+            ->paginate(12)->withQueryString();
+
+        return view('kiosk.label-requests.rework-search', compact('kind', 'reference', 'results'));
+    }
+
+    public function editRework(Request $request, int $source): View
+    {
+        $kind = $this->reworkKind($request);
+        $original = $this->lostLabelReworks->eligibleSources($kind)->with(['workTasks' => fn ($tasks) =>
+            $tasks->availableForRework()])->findOrFail($source);
+
+        return view('kiosk.label-requests.rework', [
+            ...$this->readService->buildKioskCreateFormData(),
+            'source' => $original,
         ]);
+    }
 
-        $source = $this->lostLabelReworks->resolveSourceReference(
-            $data['source_label_request_reference'],
-            $data['request_kind'],
-        );
-        if (! $source) {
-            return response()->json(['found' => false]);
-        }
+    public function storeRework(StoreLabelReworkRequest $request, int $source, KioskLabelReworkService $reworks): RedirectResponse
+    {
+        $actor = $request->attributes->get('kiosk_user');
+        $kind = $this->reworkKind($request);
+        $created = DB::transaction(function () use ($request, $source, $kind, $actor, $reworks) {
+            $original = $this->lostLabelReworks->eligibleSources($kind)->lockForUpdate()->findOrFail($source);
+            $created = $reworks->create($original, $request->validated(), $actor);
+            $this->printService->prepare($created, $actor);
 
-        $labelTypes = collect([
-            $source->include_serial ? 'serial' : null,
-            $source->include_rating ? 'rating' : null,
-        ])->filter()->values()->all();
+            return $created;
+        }, attempts: 3);
 
-        return response()->json([
-            'found' => true,
-            'source_label_request_id' => $source->id,
-            'job_number' => $source->job_number,
-            'market' => $source->serial_standard,
-            'label_types' => $labelTypes,
-            'lines' => collect($source->requestedLabelLines())
-                ->filter(fn (array $line) => in_array(strtolower((string) $line['type']), ['serial', 'rating'], true))
-                ->map(fn (array $line) => [
-                    'type' => $line['type'],
-                    'part_number' => $line['part_number'],
-                    'job_number' => $line['job_number'] ?? $source->job_number,
-                    'model' => $line['model'],
-                    'quantity' => $line['quantity'],
-                ])->values()->all(),
-        ]);
+        return $this->receipt($created, $kind === LabelRequest::KIND_LPK ? 'Retrabajo de etiquetas LPK' : 'Retrabajo de etiquetas',
+            'Retrabajo registrado para Label Room.');
+    }
+
+    private function reworkKind(Request $request): string
+    {
+        return $request->routeIs('kiosk.lpk_label_requests.*') ? LabelRequest::KIND_LPK : LabelRequest::KIND_STANDARD;
     }
 
     private function storeForKind(
@@ -125,6 +132,11 @@ class KioskLabelRequestController extends Controller
             return $labelRequest;
         });
 
+        return $this->receipt($labelRequest, $receiptType, $successMessage);
+    }
+
+    private function receipt(LabelRequest $labelRequest, string $receiptType, string $successMessage): RedirectResponse
+    {
         return redirect()
             ->route('kiosk.dashboard')
             ->with('success', $successMessage)

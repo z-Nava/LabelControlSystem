@@ -4,7 +4,10 @@
 <div class="space-y-4">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Requisición de etiquetas LPK</h1>
-        <a href="{{ route('kiosk.dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-slate-700 underline underline-offset-4 hover:bg-white">Volver al menú</a>
+        <nav class="flex flex-wrap items-center gap-2" aria-label="Acciones de requisición">
+            <a href="{{ route('kiosk.lpk_label_requests.rework') }}" class="kiosk-label-primary">Solicitar retrabajo</a>
+            <a href="{{ route('kiosk.dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-slate-700 underline underline-offset-4 hover:bg-white">Volver al menú</a>
+        </nav>
     </header>
 
     @include('kiosk.partials.form-errors')
@@ -35,8 +38,7 @@
             </div>
         </section>
 
-        <fieldset id="lpkShippingFields" class="kiosk-label-panel min-w-0 border-amber-200 bg-amber-50" aria-labelledby="shippingHeading"
-                  @disabled(old('folio_mode') === 'lost_rework') @if(old('folio_mode') === 'lost_rework') hidden @endif>
+        <fieldset id="lpkShippingFields" class="kiosk-label-panel min-w-0 border-amber-200 bg-amber-50" aria-labelledby="shippingHeading">
             <h2 id="shippingHeading" class="kiosk-label-heading">Shipping LPK (opcional)</h2>
             <p class="mt-1 text-sm text-slate-600">Todos los Jobs comparten un solo NP y la cantidad total de etiquetas.</p>
             <div class="mt-4">
