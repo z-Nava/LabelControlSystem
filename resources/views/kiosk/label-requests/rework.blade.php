@@ -16,44 +16,47 @@
         <a class="kiosk-label-secondary" href="{{ route($prefix.'.rework', ['q' => request()->query('q', $source->id)]) }}">Cambiar requisición</a>
     </header>
     @include('kiosk.partials.form-errors')
-    <form method="POST" action="{{ route($prefix.'.rework.store', $source->id) }}" id="reworkForm" class="space-y-4">
+    <form method="POST" action="{{ route($prefix.'.rework.store', $source->id) }}" data-po-url="{{ route($prefix.'.rework.po_destinations') }}" id="reworkForm" class="space-y-4">
         @csrf
         <section class="kiosk-label-panel">
             <h2 class="kiosk-label-heading">¿Qué etiquetas necesitas retrabajar?</h2>
-            <p class="mt-1 text-sm text-slate-600">Marca las etiquetas impresas que necesitas y corrige sus datos.</p>
+            <p class="mt-1 text-sm text-slate-600">Para Rating y Serial, usa esta requisición cuando necesites folios nuevos. Si entregas una etiqueta dañada para reemplazarla con el mismo folio, llévala a Label Room.</p>
             <div class="mt-3 space-y-3">
-                @foreach($source->workTasks as $task)
-                    @php($key = 'details.'.$task->id)
+                @foreach($options as $id => $option)
+                    @php
+                        $task = $option->task;
+                        $key = 'details.'.$id;
+                        $checked = ! $option->unavailable && $selected->contains($id);
+                    @endphp
                     <div @class(['rounded-xl border p-3', 'border-amber-300 bg-amber-50' => $task->label_type === 'shipping', 'border-slate-200' => $task->label_type !== 'shipping'])>
                         <label class="flex min-h-11 cursor-pointer items-center gap-3">
-                            <input type="checkbox" name="selected[]" value="{{ $task->id }}" data-type="{{ $task->label_type }}" aria-controls="task{{ $task->id }}" @checked($selected->contains($task->id)) class="size-5 accent-red-600" />
+                            <input type="checkbox" name="selected[]" value="{{ $id }}" aria-controls="task{{ $id }}" @disabled($option->unavailable) @checked($checked) class="size-5 accent-red-600" />
                             <span>
-                                <strong>{{ ucfirst($task->label_type) }} · NP {{ $task->part_number }}</strong>
-                                <span class="block break-words text-sm text-slate-700">Job {{ collect($task->jobs)->pluck('job_number')->implode(', ') }} · Cantidad original {{ $task->quantity }}</span>
-                                @if($task->model || ($task->label_type === 'serial' && $task->rating_part_number))
-                                    <span class="block text-sm text-slate-700">
-                                        @if($task->model) Modelo {{ $task->model }} @endif
-                                        @if($task->label_type === 'serial' && $task->rating_part_number) · Rating de control {{ $task->rating_part_number }} @endif
-                                    </span>
-                                @endif
+                                <strong>{{ $option->serial ? 'Rating + Serial' : ucfirst($task->label_type) }}</strong>
+                                <span class="block break-words text-sm text-slate-700">{{ $option->serial ? 'NP Rating' : 'NP' }} {{ $task->part_number }} @if($option->serial) · NP Serial {{ $option->serial->part_number }} @endif</span>
+                                <span class="block break-words text-sm text-slate-700">Job {{ collect($task->jobs)->pluck('job_number')->implode(', ') }} @if(count($task->jobs) === 1 && filled($task->jobs[0]['model'] ?? null)) · Modelo {{ $task->jobs[0]['model'] }} @endif · Cantidad original {{ $option->quantity() }}</span>
+                                @if($option->unavailable)<span class="block text-sm font-medium">{{ $option->unavailable }}</span>@endif
                             </span>
                         </label>
-                        <fieldset id="task{{ $task->id }}" class="mt-3 space-y-3 border-t border-slate-200 pt-3" @disabled(!$selected->contains($task->id)) @if(!$selected->contains($task->id)) hidden @endif>
-                            @if($lpk || $task->label_type === 'shipping')
-                                <label class="kiosk-label-caption block sm:max-w-xs">Cantidad a retrabajar
-                                    <input name="details[{{ $task->id }}][quantity]" type="number" min="1" max="{{ $task->quantity }}" value="{{ old($key.'.quantity', $task->quantity) }}" required class="kiosk-label-field" />
-                                </label>
-                            @endif
+                        <fieldset id="task{{ $id }}" class="mt-3 space-y-3 border-t border-slate-200 pt-3" @disabled(!$checked) @if(!$checked) hidden @endif>
+                            <label class="kiosk-label-caption block sm:max-w-xs">{{ $option->serial ? 'Cantidad de juegos' : 'Cantidad de etiquetas' }}
+                                <input name="details[{{ $id }}][quantity]" type="number" min="1" max="{{ $option->quantity() }}" value="{{ old($key.'.quantity', $option->quantity()) }}" required class="kiosk-label-field" />
+                            </label>
                             @foreach($task->jobs as $i => $job)
                                 <div>
                                     @if($lpk)<p class="mb-1 text-sm font-semibold">Job {{ $job['job_number'] }}</p>@endif
                                     <div class="grid gap-2 sm:grid-cols-3">
-                                        @foreach(['model' => 'Modelo', 'po_number' => 'PO', 'destination' => 'Destino'] as $field => $label)
-                                            @continue($field !== 'model' && (!$lpk || ($field === 'destination' && $task->label_type !== 'shipping')))
-                                            <label class="kiosk-label-caption">{{ $label }}
-                                                <input name="details[{{ $task->id }}][jobs][{{ $i }}][{{ $field }}]" value="{{ old($key.'.jobs.'.$i.'.'.$field, $job[$field] ?? $task->{$field}) }}" maxlength="80" class="kiosk-label-field" />
-                                            </label>
-                                        @endforeach
+                                        <label class="kiosk-label-caption">Modelo
+                                            <input name="details[{{ $id }}][jobs][{{ $i }}][model]" value="{{ old($key.'.jobs.'.$i.'.model', $job['model'] ?? $task->model) }}" maxlength="80" class="kiosk-label-field" />
+                                        </label>
+                                        @if($lpk)
+                                            @include('kiosk.label-requests.rework-po', [
+                                                'poName' => "details[{$id}][jobs][{$i}][po_number]", 'poKey' => "{$key}.jobs.{$i}.po_number",
+                                                'destinationName' => "details[{$id}][jobs][{$i}][destination]", 'destinationKey' => "{$key}.jobs.{$i}.destination",
+                                                'originalPo' => $job['po_number'] ?? $task->po_number, 'originalDestination' => $job['destination'] ?? $task->destination,
+                                                'hintId' => "po-hint-{$id}-{$i}",
+                                            ])
+                                        @endif
                                     </div>
                                 </div>
                             @endforeach
@@ -62,18 +65,11 @@
                 @endforeach
             </div>
             @unless($lpk)
-                <div class="mt-4 grid gap-3 sm:grid-cols-3">
-                    <fieldset id="productionQuantity" hidden disabled>
-                        <label class="kiosk-label-caption">Cantidad por NP de Serial, Rating e Inner
-                            <input type="number" name="quantity_requested" value="{{ old('quantity_requested', $source->quantity_requested) }}" min="1" required class="kiosk-label-field" />
-                        </label>
-                    </fieldset>
-                    <label class="kiosk-label-caption">PO del Job
-                        <input name="po_number" value="{{ old('po_number', $source->po_number) }}" maxlength="80" class="kiosk-label-field" />
-                    </label>
-                    <label class="kiosk-label-caption">Destino del Job
-                        <input name="destination" value="{{ old('destination', $source->destination) }}" maxlength="80" class="kiosk-label-field" />
-                    </label>
+                <div class="mt-4">
+                    @include('kiosk.label-requests.rework-po', [
+                        'poName' => 'po_number', 'poKey' => 'po_number', 'destinationName' => 'destination', 'destinationKey' => 'destination',
+                        'originalPo' => $source->po_number, 'originalDestination' => $source->destination, 'hintId' => 'po-hint',
+                    ])
                 </div>
             @endunless
         </section>
@@ -87,7 +83,7 @@
             </label>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-slate-600" id="selectionCount" aria-live="polite"></p>
-                <button type="submit" class="min-h-12 rounded-xl bg-red-600 px-6 py-3 font-semibold text-white hover:bg-red-700">Enviar retrabajo</button>
+                <button type="submit" @disabled(! $options->contains(fn ($option) => $option->unavailable === null)) class="min-h-12 rounded-xl bg-red-600 px-6 py-3 font-semibold text-white hover:bg-red-700 disabled:bg-slate-500">Enviar retrabajo</button>
             </div>
         </section>
     </form>
@@ -95,21 +91,5 @@
 @endsection
 
 @push('scripts')
-<script>
-    const reworkForm = document.getElementById('reworkForm');
-    const choices = Array.from(reworkForm.querySelectorAll('[name="selected[]"]'));
-    function updateSelection() {
-        const selected = choices.filter(choice => choice.checked);
-        for (const choice of choices) {
-            const fields = document.getElementById(choice.getAttribute('aria-controls'));
-            fields.disabled = fields.hidden = !choice.checked;
-        }
-        const quantity = document.getElementById('productionQuantity');
-        if (quantity) quantity.disabled = quantity.hidden = !selected.some(choice => choice.dataset.type !== 'shipping');
-        document.getElementById('selectionCount').textContent = 'Renglones seleccionados: ' + selected.length;
-        choices[0]?.setCustomValidity(selected.length ? '' : 'Selecciona una etiqueta para retrabajar.');
-    }
-    choices.forEach(choice => choice.addEventListener('change', updateSelection));
-    updateSelection();
-</script>
+@vite('resources/js/pages/kiosk-label-rework.js')
 @endpush

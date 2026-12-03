@@ -22,9 +22,10 @@ class LabelWorkDefinitionService
         if ($request->hasGroupedLpkDetails()) {
             foreach ($request->lpkLabelGroups as $group) {
                 foreach ($group->items as $item) {
+                    $destination = $request->catalog_context['item_'.$item->id]['destination'] ?? null;
                     $lines->push($this->line('item_'.$item->id, $group->label_type, $group->part_number,
-                        [['job_number' => $item->job_number, 'model' => $item->model, 'po_number' => $item->po_number]],
-                        $item->quantity, $item->po_number));
+                        [['job_number' => $item->job_number, 'model' => $item->model, 'po_number' => $item->po_number, 'destination' => $destination]],
+                        $item->quantity, $item->po_number, $destination));
                 }
             }
             foreach ($request->lpkShippingGroups as $group) {

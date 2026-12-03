@@ -16,16 +16,15 @@ class StoreLabelReworkRequest extends FormRequest
     {
         return [
             'selected' => ['required', 'array', 'min:1'],
-            'selected.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'selected.*' => ['required', 'regex:/^(?:set-)?[1-9][0-9]*$/D', 'distinct'],
             'details' => ['required', 'array'],
             'details.*' => ['array:quantity,jobs'],
-            'details.*.quantity' => ['sometimes', 'required', 'integer', 'min:1'],
+            'details.*.quantity' => ['required', 'integer', 'min:1'],
             'details.*.jobs' => ['required', 'array', 'min:1'],
             'details.*.jobs.*' => ['array:model,po_number,destination'],
             'details.*.jobs.*.model' => ['present', 'nullable', 'string', 'max:80'],
             'details.*.jobs.*.po_number' => ['nullable', 'string', 'max:80'],
             'details.*.jobs.*.destination' => ['nullable', 'string', 'max:80'],
-            'quantity_requested' => ['nullable', 'integer', 'min:1'],
             'po_number' => ['nullable', 'string', 'max:80'],
             'destination' => ['nullable', 'string', 'max:80'],
             'leader_name' => ['required', 'string', 'min:3', 'max:120'],
@@ -42,6 +41,8 @@ class StoreLabelReworkRequest extends FormRequest
         return [
             'selected.required' => 'Selecciona al menos una etiqueta para retrabajar.',
             'details.required' => 'Completa los datos de las etiquetas seleccionadas.',
+            'destination.max' => 'El destino admite hasta 80 caracteres. Captura una referencia más corta.',
+            'details.*.jobs.*.destination.max' => 'El destino del Job admite hasta 80 caracteres. Captura una referencia más corta.',
             'rework_reason.required' => 'Indica el motivo del retrabajo.',
             'rework_reason.min' => 'Describe el motivo del retrabajo con al menos 10 caracteres.',
         ];

@@ -13,7 +13,9 @@ use App\Services\Kiosk\KioskRequisitionPrintService;
 use App\Services\Labels\KioskLabelReworkService;
 use App\Services\Labels\LabelRequestReadService;
 use App\Services\Labels\LabelRequestService;
+use App\Services\Labels\LabelReworkOption;
 use App\Services\Labels\LostLabelReworkService;
+use App\Services\Oracle\OracleJobService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,6 +70,13 @@ class KioskLabelRequestController extends Controller
         );
     }
 
+    public function reworkPoDestinations(Request $request, OracleJobService $oracleJobs): JsonResponse
+    {
+        $data = $request->validate(['po_number' => ['required', 'string', 'max:80']]);
+
+        return response()->json(['options' => $oracleJobs->destinationOptionsForPo($data['po_number'])]);
+    }
+
     public function rework(Request $request): View
     {
         $kind = $this->reworkKind($request);
@@ -81,12 +90,12 @@ class KioskLabelRequestController extends Controller
     public function editRework(Request $request, int $source): View
     {
         $kind = $this->reworkKind($request);
-        $original = $this->lostLabelReworks->eligibleSources($kind)->with(['workTasks' => fn ($tasks) =>
-            $tasks->availableForRework()])->findOrFail($source);
+        $original = $this->lostLabelReworks->eligibleSources($kind)->with('workTasks')->findOrFail($source);
 
         return view('kiosk.label-requests.rework', [
             ...$this->readService->buildKioskCreateFormData(),
             'source' => $original,
+            'options' => LabelReworkOption::fromTasks($original->workTasks),
         ]);
     }
 

@@ -104,22 +104,38 @@ class OracleJobService
     /** @return list<string> */
     public function destinationsForPo(string $poNumber): array
     {
+        return array_column($this->destinationOptionsForPo($poNumber, preferShipCodes: false), 'destination');
+    }
+
+    /** @return list<array{destination: string, source: string}> */
+    public function destinationOptionsForPo(string $poNumber, bool $preferShipCodes = true): array
+    {
         $poNumber = strtoupper(trim($poNumber));
 
         if ($poNumber === '') {
             return [];
         }
 
-        $destination = "COALESCE(NULLIF(TRIM(ship_code), ''), NULLIF(TRIM(ship_to), ''))";
+        $code = "NULLIF(TRIM(ship_code), '')";
+        $destination = "UPPER(COALESCE({$code}, NULLIF(TRIM(ship_to), '')))";
 
-        return OracleJob::query()
+        $options = OracleJob::query()
             ->whereRaw('UPPER(TRIM(ttl_cust_po)) = ?', [$poNumber])
             ->whereRaw("{$destination} IS NOT NULL")
-            ->selectRaw("UPPER({$destination}) AS destination")
-            ->distinct()
+            ->selectRaw("{$destination} AS destination, MAX(CASE WHEN {$code} IS NOT NULL THEN 1 ELSE 0 END) AS has_code")
+            ->groupByRaw($destination)
             ->orderBy('destination')
-            ->pluck('destination')
-            ->all();
+            ->get()
+            ->map(fn ($row) => [
+                'destination' => $row->destination,
+                'source' => $row->has_code ? 'ship_code' : 'ship_to',
+            ]);
+
+        if ($preferShipCodes && $options->contains('source', 'ship_code')) {
+            $options = $options->where('source', 'ship_code');
+        }
+
+        return $options->values()->all();
     }
 
     public function isAssemblyJob(OracleJob $job): bool

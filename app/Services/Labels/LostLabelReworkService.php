@@ -103,18 +103,41 @@ class LostLabelReworkService
 
     private function assertPrintedTasks(LabelRequest $request, LabelRequest $source, Collection $lines): void
     {
-        $originals = $source->workTasks()->availableForRework()->get()->keyBy('id');
+        $originals = $source->workTasks()->get()->keyBy('id');
+        $options = LabelReworkOption::fromTasks($originals);
+        $context = $request->catalog_context;
         $used = [];
         foreach ($lines as $key => $line) {
-            $id = $request->catalog_context[$key]['source_task_id'] ?? null;
+            $id = $context[$key]['source_task_id'] ?? null;
             $task = $originals->get($id);
-            if (! $task || isset($used[$id]) || $task->label_type !== $line['label_type']
+            if (! $task || $task->status !== 'completed' || isset($used[$id]) || $task->label_type !== $line['label_type']
                 || $task->part_number !== $line['part_number'] || $line['quantity'] < 1 || $line['quantity'] > $task->quantity
                 || array_column($task->jobs, 'job_number') !== array_column($line['jobs'], 'job_number')
                 || $request->serial_standard !== $source->serial_standard) {
                 throw ValidationException::withMessages(['selected' => 'El detalle ya no coincide con las etiquetas impresas de la requisición original.']);
             }
-            $used[$id] = true;
+            $used[$id] = $line;
+        }
+
+        $pairedRatings = [];
+        foreach ($used as $id => $line) {
+            if ($line['label_type'] !== 'serial') {
+                continue;
+            }
+            $option = $options->get('set-'.$id);
+            $rating = $option ? ($used[$option->task->id] ?? null) : null;
+            if (! $option || $option->unavailable || ! $rating || isset($pairedRatings[$option->task->id])
+                || $line['rating_part_number'] !== $rating['part_number'] || $line['quantity'] !== $rating['quantity']
+                || $line['model'] !== $rating['model'] || $line['po_number'] !== $rating['po_number']
+                || ($context[$line['source_key']]['rework_option'] ?? null) !== ($context[$rating['source_key']]['rework_option'] ?? null)) {
+                throw ValidationException::withMessages(['tasks' => 'El retrabajo requiere el juego original de Rating y Serial con el mismo modelo, PO y cantidad. Revisa la solicitud en Kiosko.']);
+            }
+            $pairedRatings[$option->task->id] = true;
+        }
+        foreach ($used as $id => $line) {
+            if ($line['label_type'] === 'rating' && ! isset($pairedRatings[$id]) && ! $options->has($id)) {
+                throw ValidationException::withMessages(['tasks' => 'Esta Rating pertenece a un juego. Solicita su retrabajo junto con la Serial de origen.']);
+            }
         }
     }
 

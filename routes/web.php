@@ -86,6 +86,7 @@ Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(funct
     Route::middleware('kiosk.option:labels')->group(function () {
         Route::get('/label-requests/lookup-job', [KioskLabelRequestController::class, 'lookup'])->name('label_requests.lookup_job');
         Route::get('/label-requests/rework', [KioskLabelRequestController::class, 'rework'])->name('label_requests.rework');
+        Route::get('/label-requests/rework/po-destinations', [KioskLabelRequestController::class, 'reworkPoDestinations'])->name('label_requests.rework.po_destinations');
         Route::get('/label-requests/rework/{source}', [KioskLabelRequestController::class, 'editRework'])->whereNumber('source')->name('label_requests.rework.edit');
         Route::post('/label-requests/rework/{source}', [KioskLabelRequestController::class, 'storeRework'])->whereNumber('source')->name('label_requests.rework.store');
         Route::get('/label-requests/create', [KioskLabelRequestController::class, 'createStandard'])->name('label_requests.create');
@@ -98,6 +99,7 @@ Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(funct
     Route::middleware('kiosk.option:lpk')->group(function () {
         Route::get('/lpk-label-requests/lookup-job', [KioskLabelRequestController::class, 'lookup'])->name('lpk_label_requests.lookup_job');
         Route::get('/lpk-label-requests/rework', [KioskLabelRequestController::class, 'rework'])->name('lpk_label_requests.rework');
+        Route::get('/lpk-label-requests/rework/po-destinations', [KioskLabelRequestController::class, 'reworkPoDestinations'])->name('lpk_label_requests.rework.po_destinations');
         Route::get('/lpk-label-requests/rework/{source}', [KioskLabelRequestController::class, 'editRework'])->whereNumber('source')->name('lpk_label_requests.rework.edit');
         Route::post('/lpk-label-requests/rework/{source}', [KioskLabelRequestController::class, 'storeRework'])->whereNumber('source')->name('lpk_label_requests.rework.store');
         Route::get('/lpk-label-requests/create', [KioskLabelRequestController::class, 'createLpk'])->name('lpk_label_requests.create');

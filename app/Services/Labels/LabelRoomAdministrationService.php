@@ -92,6 +92,7 @@ class LabelRoomAdministrationService
         $bundles = [];
         $tasks = [];
         $nextByPeriod = [];
+        $catalogContext = $request->catalog_context ?? [];
 
         foreach ($lines as $key => $line) {
             $input = $data['tasks'][$key];
@@ -128,17 +129,21 @@ class LabelRoomAdministrationService
                     ]);
                 }
 
-                // A traced Serial can be selected independently of its original Rating.
-                if ($line['label_type'] === 'serial' && ! isset($request->catalog_context[$key]['source_task_id'])) {
+                if ($line['label_type'] === 'serial') {
                     $matchingRatings = $lines->where('label_type', 'rating')
                         ->where('job_number', $line['job_number'])
                         ->where('model', $line['model']);
-                    if ($matchingRatings->isNotEmpty() && ! $matchingRatings->contains('part_number', $rating)) {
+                    if (($request->isLostLabelRework() || $matchingRatings->isNotEmpty()) && ! $matchingRatings->contains('part_number', $rating)) {
                         throw ValidationException::withMessages(['tasks' => 'Serial debe usar el NP Rating de su contraparte en esta requisición.']);
                     }
                 }
 
-                $bundleKey = json_encode([$line['job_number'], $line['model'], $rating, $market]);
+                // Distinct original sets keep distinct ranges even if their models are corrected to the same value.
+                $identity = [$line['job_number'], $line['model'], $rating, $market];
+                if (isset($catalogContext[$key]['rework_option'])) {
+                    $identity[] = $catalogContext[$key]['rework_option'];
+                }
+                $bundleKey = json_encode($identity);
                 $task['bundle_key'] = $bundleKey;
                 $task['folio_family'] = $family;
                 $task['rating_part_number'] = $rating;
@@ -404,7 +409,9 @@ class LabelRoomAdministrationService
             foreach ($task->jobs as $job) {
                 $key = json_encode([$job['job_number'], $job['model'] ?? '']);
                 $jobPo = ($job['po_number'] ?? null) ?: ($task->po_number ?: $request->po_number);
-                $jobDestination = ($job['destination'] ?? null) ?: ($task->destination ?: $request->destination);
+                $jobDestination = $request->isLpk() && $request->isLostLabelRework() && array_key_exists('destination', $job)
+                    ? $job['destination']
+                    : (($job['destination'] ?? null) ?: ($task->destination ?: $request->destination));
                 $row = $rows[$key] ?? [
                     'job_number' => $job['job_number'], 'model' => $job['model'] ?? '',
                     'po_number' => $jobPo, 'destination' => $jobDestination,

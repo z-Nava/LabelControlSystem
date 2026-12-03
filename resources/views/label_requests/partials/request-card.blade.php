@@ -1,7 +1,12 @@
 <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-sm">
+    @php($isRework = $labelRequest->isLostLabelRework())
+    @if($isRework)
+        <p class="mb-1 text-xs font-semibold text-red-700">Retrabajo · origen #{{ $labelRequest->source_label_request_id }}</p>
+    @endif
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-semibold text-slate-900">
-            <a href="{{ route('label_requests.show', $labelRequest) }}" class="underline decoration-slate-300 underline-offset-4 hover:text-blue-700" aria-label="Ver detalle de la requisición #{{ $labelRequest->id }}">Requisición #{{ $labelRequest->id }}</a>
+        <h3 @class(['font-semibold', $isRework ? 'text-red-700' : 'text-slate-900'])>
+            <a href="{{ route('label_requests.show', $labelRequest) }}" @class(['underline underline-offset-4', $isRework ? 'hover:text-red-800' : 'decoration-slate-300 hover:text-blue-700']) aria-label="Ver detalle de la requisición #{{ $labelRequest->id }}">Requisición #{{ $labelRequest->id }}</a>
+            @if($isRework)<span class="font-bold">- RETRABAJO</span>@endif
         </h3>
         @if($labelRequest->isLpk())
             <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">LPK</span>
@@ -29,11 +34,8 @@
 
     <dl class="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
         <div>
-            <dt class="text-xs text-slate-500">{{ $labelRequest->isLostLabelRework() ? 'Cantidad de producción' : ($row['hasGroupedLpkDetails'] ? 'Reserva Jobs' : 'Cantidad general') }}</dt>
+            <dt class="text-xs text-slate-500">{{ $isRework ? 'Cantidad de producción' : ($row['hasGroupedLpkDetails'] ? 'Reserva Jobs' : 'Cantidad general') }}</dt>
             <dd class="font-semibold text-slate-900">{{ number_format($labelRequest->quantity_requested) }}</dd>
-            @if($labelRequest->isLostLabelRework())
-                <dd class="text-xs text-amber-800">Retrabajo · origen #{{ $labelRequest->source_label_request_id }}</dd>
-            @endif
             @if($row['hasGroupedLpkDetails'])
                 <dd class="text-xs text-slate-600">Shipping · {{ $labelRequest->lpkShippingGroups->count() }} grupo(s)</dd>
             @elseif($labelRequest->include_shipping)

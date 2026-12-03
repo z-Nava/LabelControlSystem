@@ -3,19 +3,20 @@
 namespace App\Services\Labels;
 
 use App\Models\LabelRequest;
-use App\Models\LabelWorkTask;
 use App\Models\User;
+use App\Services\Oracle\OracleJobService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class KioskLabelReworkService
 {
+    public function __construct(private readonly OracleJobService $oracleJobs) {}
+
     /** Called inside the same transaction as the source lock and kiosk receipt. */
     public function create(LabelRequest $source, array $data, User $actor): LabelRequest
     {
         $rows = $this->selectedRows($source, $data);
-        $this->checkFolioQuantities($rows);
         $types = $rows->groupBy('task.label_type');
         $shipping = $types->get('shipping', collect());
         if ($source->isLpk() && $shipping->count() > 1) {
@@ -23,7 +24,7 @@ class KioskLabelReworkService
         }
         $production = $rows->reject(fn ($row) => $row['task']->label_type === 'shipping');
         $job = ($production->first() ?? $rows->first())['jobs'][0];
-        $shippingJobs = $shipping->flatMap(fn ($row) => $row['jobs']);
+        $headerJobs = ($shipping->isNotEmpty() ? $shipping : $production)->flatMap(fn ($row) => $row['jobs']);
         $request = LabelRequest::create([
             ...Arr::only($data, ['request_date', 'line_id', 'shift_id', 'leader_name', 'rework_reason', 'notes']),
             'folio_mode' => LabelRequest::FOLIO_MODE_LOST_REWORK,
@@ -36,8 +37,8 @@ class KioskLabelReworkService
             'requested_by_user_id' => $actor->id,
             'job_number' => $job['job_number'],
             'model' => $job['model'],
-            'po_number' => $source->isLpk() && $shippingJobs->isNotEmpty() ? $this->common($shippingJobs, 'po_number') : $job['po_number'],
-            'destination' => $source->isLpk() && $shippingJobs->isNotEmpty() ? $this->common($shippingJobs, 'destination') : $job['destination'],
+            'po_number' => $this->common($headerJobs, 'po_number'),
+            'destination' => $this->common($headerJobs, 'destination'),
             'quantity_requested' => $production->groupBy('jobs.0.job_number')->sum(fn ($items) => $items->max('quantity')),
             'shipping_quantity' => $shipping->first()['quantity'] ?? null,
             'include_serial' => $types->has('serial'),
@@ -58,18 +59,20 @@ class KioskLabelReworkService
 
     private function selectedRows(LabelRequest $source, array $data): Collection
     {
-        $tasks = $source->workTasks()->availableForRework()->whereIn('id', $data['selected'])->lockForUpdate()->get();
-        if ($tasks->isEmpty() || $tasks->count() !== count($data['selected'])) {
-            throw ValidationException::withMessages(['selected' => 'Selecciona únicamente etiquetas impresas de esta requisición.']);
-        }
-
-        return $tasks->map(function (LabelWorkTask $task) use ($source, $data) {
-            $detail = $data['details'][$task->id] ?? [];
-            $quantity = (int) (($source->isLpk() || $task->label_type === 'shipping')
-                ? ($detail['quantity'] ?? 0) : ($data['quantity_requested'] ?? 0));
-            if ($quantity < 1 || $quantity > $task->quantity) {
-                throw ValidationException::withMessages(["details.{$task->id}.quantity" =>
-                    "La cantidad de {$task->label_type} {$task->part_number} debe estar entre 1 y {$task->quantity}."]);
+        $options = LabelReworkOption::fromTasks($source->workTasks()->lockForUpdate()->get());
+        $rows = collect();
+        $destinationsByPo = [];
+        foreach ($data['selected'] as $key) {
+            $option = $options->get($key);
+            if (! $option || $option->unavailable || ! isset($data['details'][$key])) {
+                throw ValidationException::withMessages(['selected' => 'Vuelve a elegir las etiquetas disponibles. Rating y Serial se solicitan juntas cuando forman un juego.']);
+            }
+            $task = $option->task;
+            $detail = $data['details'][$key];
+            $quantity = (int) $detail['quantity'];
+            if ($quantity < 1 || $quantity > $option->quantity()) {
+                throw ValidationException::withMessages(["details.{$key}.quantity" =>
+                    "La cantidad para {$task->part_number} debe estar entre 1 y {$option->quantity()}."]);
             }
             $jobs = $task->jobs ?? [];
             if (! $jobs || array_keys($jobs) !== array_keys($detail['jobs'] ?? [])) {
@@ -77,36 +80,42 @@ class KioskLabelReworkService
             }
             foreach ($jobs as $index => $job) {
                 $edited = $detail['jobs'][$index];
+                $fields = $source->isLpk() ? $edited : $data;
+                $po = $fields['po_number'] ?? null;
+                $destination = $fields['destination'] ?? null;
+                $originalPo = $source->isLpk() ? ($job['po_number'] ?? $task->po_number) : $source->po_number;
+                $lookupPo = strtoupper(trim((string) $po));
+                if ($lookupPo !== '' && $lookupPo !== strtoupper(trim((string) $originalPo))) {
+                    $choices = $destinationsByPo[$lookupPo] ??= $this->oracleJobs->destinationOptionsForPo($lookupPo);
+                    $field = $source->isLpk() ? "details.{$key}.jobs.{$index}.destination" : 'destination';
+                    if ($destination === null && count($choices) > 1) {
+                        throw ValidationException::withMessages([$field => "La PO {$po} tiene varios destinos. Indica cuál corresponde a este Job."]);
+                    }
+                    $destination ??= $choices[0]['destination'] ?? null;
+                    if (mb_strlen($destination ?? '') > 80) {
+                        throw ValidationException::withMessages([$field => "El destino de la PO {$po} supera los 80 caracteres. Captura una referencia más corta."]);
+                    }
+                }
                 $jobs[$index] = [
                     'job_number' => $job['job_number'],
                     'model' => $edited['model'],
-                    'po_number' => ($source->isLpk() ? $edited['po_number'] ?? null : $data['po_number'] ?? null),
-                    'destination' => ($source->isLpk() ? $edited['destination'] ?? null : $data['destination'] ?? null),
+                    'po_number' => $po,
+                    'destination' => $destination,
                 ];
             }
 
-            return ['task' => $task, 'jobs' => $jobs, 'quantity' => $quantity];
-        });
-    }
-
-    /** Label Room assigns one range to Serial and Rating for the same Job, model and control. */
-    private function checkFolioQuantities(Collection $rows): void
-    {
-        $quantities = [];
-        foreach ($rows as $row) {
-            $task = $row['task'];
-            if (! in_array($task->label_type, ['rating', 'serial'], true)) {
-                continue;
+            foreach (array_filter([$task, $option->serial]) as $original) {
+                if ($rows->has($original->id)) {
+                    throw ValidationException::withMessages(['selected' => 'Estos juegos comparten una misma etiqueta Rating de origen. Selecciona un juego para esa Rating.']);
+                }
+                $rows->put($original->id, [
+                    'task' => $original, 'jobs' => $jobs, 'quantity' => $quantity, 'option' => $option->key(),
+                    'rating_part_number' => $task->label_type === 'rating' ? $task->part_number : null,
+                ]);
             }
-            $job = $row['jobs'][0];
-            $rating = $task->label_type === 'rating' ? $task->part_number : $task->rating_part_number;
-            $key = json_encode([$job['job_number'], $job['model'], $rating]);
-            if (isset($quantities[$key]) && $quantities[$key] !== $row['quantity']) {
-                throw ValidationException::withMessages(['details' =>
-                    "Usa la misma cantidad para las etiquetas que comparten el control Rating {$rating} del Job {$job['job_number']}."]);
-            }
-            $quantities[$key] = $row['quantity'];
         }
+
+        return $rows->values();
     }
 
     private function storeLines(LabelRequest $request, LabelRequest $source, Collection $types): void
@@ -151,10 +160,16 @@ class KioskLabelReworkService
                 $snapshot = $source->catalog_context[$task->source_key] ?? [];
                 if (in_array($type, ['serial', 'rating'], true)) {
                     $snapshot['market'] = $source->serial_standard;
-                    $snapshot['rating_part_number'] = $task->rating_part_number;
+                    $snapshot['rating_part_number'] = $row['rating_part_number'];
                     $snapshot['folio_family'] = $task->folio_family;
                 }
-                $context[$key] = [...$snapshot, 'source_task_id' => $task->id];
+                $context[$key] = [...$snapshot, 'source_task_id' => $task->id, 'rework_option' => $row['option']];
+                if ($source->isLpk() && $type !== 'shipping') {
+                    $context[$key]['destination'] = $item['destination'];
+                }
+                if (! $source->isLpk()) {
+                    $context[$key]['rework_quantity'] = $row['quantity'];
+                }
                 $index++;
             }
         }
