@@ -45,7 +45,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
             'lpk_shipping_groups.*.items.*.catalog_mapping_id' => ['nullable', 'integer', 'min:1'],
             'lpk_label_groups.*.items.*.model' => ['nullable', 'string', 'max:80'],
             'lpk_label_groups.*.items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
-            'lpk_shipping_groups' => ['present', 'array', 'max:50'],
+            'lpk_shipping_groups' => ['present', 'array', 'max:1'],
             'lpk_shipping_groups.*.part_number' => ['required', 'string', 'max:80'],
             'lpk_shipping_groups.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'lpk_shipping_groups.*.items' => ['required', 'array', 'min:1', 'max:100'],
@@ -101,6 +101,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'lpk_shipping_groups.max' => 'Shipping LPK admite un solo NP. Agrega todos sus Jobs al mismo grupo.',
             'source_label_request_id.required' => 'No se encontró una requisición original LPK liberada para esa referencia o Job.',
             'source_label_request_id.exists' => 'La requisición original seleccionada ya no está disponible.',
         ];
@@ -299,6 +300,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
                 'quantity' => $group['quantity'] ?? null,
                 'items' => $this->normalizeItems($group['items'] ?? [], includeQuantity: false),
             ])
+            ->filter(fn (array $group): bool => collect($group)->flatten()->contains(fn ($value) => filled($value)))
             ->values()
             ->all();
     }

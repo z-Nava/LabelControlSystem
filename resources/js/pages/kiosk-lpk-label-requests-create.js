@@ -8,10 +8,10 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     if (!form) return;
 
     const labelGroupsContainer = document.getElementById('lpkLabelGroups');
-    const shippingGroupsContainer = document.getElementById('lpkShippingGroups');
+    const shippingFields = document.getElementById('lpkShippingFields');
+    const shippingGroup = shippingFields.querySelector('.lpk-shipping-group');
     const labelGroupTemplate = document.getElementById('lpkLabelGroupTemplate');
     const labelItemTemplate = document.getElementById('lpkLabelItemTemplate');
-    const shippingGroupTemplate = document.getElementById('lpkShippingGroupTemplate');
     const shippingItemTemplate = document.getElementById('lpkShippingItemTemplate');
     const lookupTimers = new WeakMap();
     const lookupCache = new Map();
@@ -127,6 +127,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         const markets = new Set();
         for (const [input, picker] of catalogPickers) {
             if (!input.isConnected) { catalogPickers.delete(input); continue; }
+            if (input.matches(':disabled')) continue;
             const selected = picker.selected();
             if (selected) markets.add(selected.market);
         }
@@ -154,9 +155,20 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         });
     }
 
+    function hasShippingDetails() {
+        return !shippingFields.disabled && Array.from(shippingGroup.querySelectorAll('[data-field]'))
+            .some((input) => input.value.trim() !== '' || input.validity.badInput);
+    }
+
+    function syncShippingRequirements() {
+        const required = hasShippingDetails();
+        field(shippingGroup, 'part_number').required = required;
+        field(shippingGroup, 'quantity').required = required;
+        shippingGroup.querySelectorAll('.lpk-job-input').forEach((input) => { input.required = required; });
+    }
+
     function reindexForm() {
         const labelGroups = Array.from(labelGroupsContainer.querySelectorAll('.lpk-label-group'));
-        const shippingGroups = Array.from(shippingGroupsContainer.querySelectorAll('.lpk-shipping-group'));
 
         labelGroups.forEach((group, groupIndex) => {
             ensureGroupHasItem(group, false);
@@ -174,20 +186,18 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             });
         });
 
-        shippingGroups.forEach((group, groupIndex) => {
-            ensureGroupHasItem(group, true);
-            const items = Array.from(group.querySelectorAll('.lpk-shipping-item'));
-            field(group, 'part_number').name = `lpk_shipping_groups[${groupIndex}][part_number]`;
-            field(group, 'quantity').name = `lpk_shipping_groups[${groupIndex}][quantity]`;
-            items.forEach((item, itemIndex) => {
-                field(item, 'job_number').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][job_number]`;
-                field(item, 'model').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][model]`;
-                field(item, 'po_number').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][po_number]`;
-                field(item, 'destination').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][destination]`;
-                field(item, 'catalog_mapping_id').name = `lpk_shipping_groups[${groupIndex}][items][${itemIndex}][catalog_mapping_id]`;
-                catalogPicker(field(item, 'job_number'));
-                item.querySelector('.remove-lpk-shipping-item')?.classList.toggle('hidden', items.length === 1);
-            });
+        ensureGroupHasItem(shippingGroup, true);
+        const items = Array.from(shippingGroup.querySelectorAll('.lpk-shipping-item'));
+        field(shippingGroup, 'part_number').name = `lpk_shipping_groups[0][part_number]`;
+        field(shippingGroup, 'quantity').name = `lpk_shipping_groups[0][quantity]`;
+        items.forEach((item, itemIndex) => {
+            field(item, 'job_number').name = `lpk_shipping_groups[0][items][${itemIndex}][job_number]`;
+            field(item, 'model').name = `lpk_shipping_groups[0][items][${itemIndex}][model]`;
+            field(item, 'po_number').name = `lpk_shipping_groups[0][items][${itemIndex}][po_number]`;
+            field(item, 'destination').name = `lpk_shipping_groups[0][items][${itemIndex}][destination]`;
+            field(item, 'catalog_mapping_id').name = `lpk_shipping_groups[0][items][${itemIndex}][catalog_mapping_id]`;
+            catalogPicker(field(item, 'job_number'));
+            item.querySelector('.remove-lpk-shipping-item')?.classList.toggle('hidden', items.length === 1);
         });
 
         validateGroupUniqueness();
@@ -268,13 +278,11 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         });
 
         const addLabelButton = document.getElementById('addLpkLabelGroup');
-        const addShippingButton = document.getElementById('addLpkShippingGroup');
         addLabelButton.disabled = active && !allowed.size;
-        addShippingButton.disabled = active;
-        [addLabelButton, addShippingButton].forEach((button) => {
-            button.classList.toggle('cursor-not-allowed', button.disabled);
-            button.classList.toggle('opacity-50', button.disabled);
-        });
+        addLabelButton.classList.toggle('cursor-not-allowed', addLabelButton.disabled);
+        addLabelButton.classList.toggle('opacity-50', addLabelButton.disabled);
+        shippingFields.disabled = active;
+        shippingFields.hidden = active;
     }
 
     async function fetchJob(jobNumber) {
@@ -395,6 +403,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
     }
 
     function updatePreview() {
+        syncShippingRequirements();
         const reservations = productionReservations();
         document.getElementById('lpkReservationSummary').hidden = !reservations.size;
         document.getElementById('lpkReservationHeading').textContent = document.getElementById('folioMode').value === 'lost_rework'
@@ -432,20 +441,12 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         field(group.querySelector('.lpk-label-item'), 'job_number').focus();
     });
 
-    document.getElementById('addLpkShippingGroup').addEventListener('click', () => {
-        const group = appendTemplate(shippingGroupTemplate, shippingGroupsContainer);
-        ensureGroupHasItem(group, true);
-        reindexForm();
-        field(group.querySelector('.lpk-shipping-item'), 'job_number').focus();
-    });
-
     form.addEventListener('click', (event) => {
         const addLabelItem = event.target.closest('.add-lpk-label-item');
         const addShippingItem = event.target.closest('.add-lpk-shipping-item');
         const removeLabelItem = event.target.closest('.remove-lpk-label-item');
         const removeShippingItem = event.target.closest('.remove-lpk-shipping-item');
         const removeLabelGroup = event.target.closest('.remove-lpk-label-group');
-        const removeShippingGroup = event.target.closest('.remove-lpk-shipping-group');
 
         if (addLabelItem) {
             const item = appendTemplate(labelItemTemplate, addLabelItem.closest('.lpk-label-group').querySelector('[data-items]'));
@@ -471,9 +472,6 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             reindexForm();
         } else if (removeLabelGroup) {
             removeLabelGroup.closest('.lpk-label-group').remove();
-            reindexForm();
-        } else if (removeShippingGroup) {
-            removeShippingGroup.closest('.lpk-shipping-group').remove();
             reindexForm();
         }
     });
@@ -519,7 +517,9 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         event.preventDefault();
         reindexForm();
 
-        const jobInputs = Array.from(form.querySelectorAll('.lpk-job-input'));
+        const groups = Array.from(labelGroupsContainer.querySelectorAll('.lpk-label-group'));
+        if (hasShippingDetails()) groups.push(shippingGroup);
+        const jobInputs = groups.flatMap((group) => Array.from(group.querySelectorAll('.lpk-job-input')));
         jobInputs.forEach((input) => {
             if (normalize(input.value) !== input.dataset.validatedJob) {
                 input.setCustomValidity('Espera a que el Job quede validado en Oracle.');
@@ -527,7 +527,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             validateQuantityForRow(input);
         });
 
-        if (!labelGroupsContainer.children.length && !shippingGroupsContainer.children.length) {
+        if (!groups.length) {
             await Swal.fire({
                 icon: 'warning',
                 title: 'Agrega al menos un grupo',
@@ -540,7 +540,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
         if (document.getElementById('folioMode').value === 'lost_rework') {
             const types = [...new Set([...labelGroupsContainer.querySelectorAll('[data-field="label_type"]')]
                 .map((input) => input.value))].sort();
-            if (shippingGroupsContainer.children.length || types.includes('inner') || !types.some((type) => ['serial', 'rating'].includes(type))) {
+            if (types.includes('inner') || !types.some((type) => ['serial', 'rating'].includes(type))) {
                 await Swal.fire({
                     icon: 'warning',
                     title: 'Captura las etiquetas con folio',
@@ -560,7 +560,7 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             }
         }
 
-        form.querySelectorAll('.lpk-label-group, .lpk-shipping-group').forEach((group) => refreshGroupCatalog(group, false));
+        groups.forEach((group) => refreshGroupCatalog(group, false));
         if (!form.reportValidity()) return;
 
         const review = document.createElement('div');
@@ -581,8 +581,8 @@ import { mountLostLabelReworkFields } from './utils/lost-label-rework';
             addText(operation, 'p', 'break-words', `Origen #${document.getElementById('sourceLabelRequestId').value} · ${document.getElementById('reworkReason').value}`);
         }
 
-        form.querySelectorAll('.lpk-label-group, .lpk-shipping-group').forEach((group) => {
-            const shipping = group.matches('.lpk-shipping-group');
+        groups.forEach((group) => {
+            const shipping = group === shippingGroup;
             const type = shipping ? 'Shipping' : field(group, 'label_type').selectedOptions[0].textContent;
             const colors = shipping ? 'border-amber-200 bg-amber-50' : 'border-slate-200';
             const section = addText(review, 'section', `rounded-lg border p-3 ${colors}`, '');

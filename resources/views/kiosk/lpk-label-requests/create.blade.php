@@ -35,20 +35,14 @@
             </div>
         </section>
 
-        <section class="kiosk-label-panel border-amber-200 bg-amber-50" aria-labelledby="shippingHeading">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 id="shippingHeading" class="kiosk-label-heading">Shipping LPK</h2>
-                    <p class="mt-1 text-sm text-slate-600">Captura una cantidad por grupo. Todos sus Jobs comparten esas etiquetas.</p>
-                </div>
-                <button id="addLpkShippingGroup" type="button" class="kiosk-label-secondary">Agregar grupo Shipping</button>
+        <fieldset id="lpkShippingFields" class="kiosk-label-panel min-w-0 border-amber-200 bg-amber-50" aria-labelledby="shippingHeading"
+                  @disabled(old('folio_mode') === 'lost_rework') @if(old('folio_mode') === 'lost_rework') hidden @endif>
+            <h2 id="shippingHeading" class="kiosk-label-heading">Shipping LPK (opcional)</h2>
+            <p class="mt-1 text-sm text-slate-600">Todos los Jobs comparten un solo NP y la cantidad total de etiquetas.</p>
+            <div class="mt-4">
+                @include('kiosk.lpk-label-requests.group', ['shipping' => true, 'group' => old('lpk_shipping_groups.0', [])])
             </div>
-            <div id="lpkShippingGroups" class="space-y-3 [&:not(:empty)]:mt-4">
-                @foreach(old('lpk_shipping_groups', []) as $group)
-                    @include('kiosk.lpk-label-requests.group', ['shipping' => true])
-                @endforeach
-            </div>
-        </section>
+        </fieldset>
 
         <div class="kiosk-label-panel">
             <label for="notes" class="kiosk-label-caption">Notas para Label Room (opcional)</label>
@@ -60,10 +54,10 @@
     </form>
 </div>
 
+<template id="lpkLabelGroupTemplate">
+    @include('kiosk.lpk-label-requests.group', ['group' => [], 'shipping' => false])
+</template>
 @foreach(['Label' => false, 'Shipping' => true] as $prefix => $shipping)
-    <template id="lpk{{ $prefix }}GroupTemplate">
-        @include('kiosk.lpk-label-requests.group', ['group' => [], 'shipping' => $shipping])
-    </template>
     <template id="lpk{{ $prefix }}ItemTemplate">
         @include('kiosk.lpk-label-requests.job', ['item' => [], 'shipping' => $shipping])
     </template>
