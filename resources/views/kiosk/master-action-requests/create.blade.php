@@ -4,12 +4,12 @@
 <div class="space-y-6">
     @include('kiosk.partials.request-guide', [
         'title' => $type === 'rework' ? 'Preparar Retrabajo Master' : 'Solicitar Reimpresión Master',
-        'description' => $type === 'rework' ? 'Busca la requisición Master original y prepara los datos, folios y cantidades del retrabajo. Label Room lo validará e imprimirá.' : 'Busca la requisición Master original y selecciona los folios que necesita producción. Kiosk imprimirá un comprobante y Label Room revisará la solicitud antes de imprimir.',
+        'description' => $type === 'rework' ? 'Busca la requisición Master original y prepara los datos, folios y cantidades del retrabajo. Label Room lo validará e imprimirá.' : 'Busca la requisición Master original y selecciona los folios que necesita producción. Kiosk imprimirá un comprobante y Label Room imprimirá las hojas.',
         'steps' => [
             ['title' => 'Busca la requisición', 'description' => 'Usa el número de requisición o un Job.'],
-            ['title' => $type === 'rework' ? 'Prepara el retrabajo' : 'Elige los folios', 'description' => $type === 'rework' ? 'Ajusta Jobs, modelo, folios y piezas.' : 'Marca los folios que necesitan copias.'],
+            ['title' => $type === 'rework' ? 'Prepara el retrabajo' : 'Elige los folios', 'description' => $type === 'rework' ? 'Ajusta Jobs, modelo, folios y piezas.' : 'Marca los folios que necesitas reimprimir.'],
             ['title' => 'Explica el motivo', 'description' => 'Indica por qué se necesita el retrabajo o la reimpresión.'],
-            ['title' => 'Envía a revisión', 'description' => 'Label Room confirmará o rechazará la solicitud.'],
+            ['title' => 'Envía a Label Room', 'description' => $type === 'rework' ? 'Label Room confirmará o rechazará la solicitud.' : 'Label Room imprimirá una hoja por cada folio seleccionado.'],
         ],
     ])
 
@@ -82,7 +82,7 @@
                     </div>
                     <div class="p-5">
                         <p class="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-                            {{ $type === 'reprint' ? 'Solo aparecen los folios cuya impresión ya fue confirmada.' : 'Puedes marcar folios existentes, pedir folios adicionales o ambas cosas. Los nuevos continuarán después del último folio de esta requisición.' }}
+                            {{ $type === 'reprint' ? 'Solo aparecen los folios cuya impresión ya fue confirmada. Se imprimirá una hoja por folio seleccionado; si necesitas más, envía otra solicitud.' : 'Puedes marcar folios existentes, pedir folios adicionales o ambas cosas. Los nuevos continuarán después del último folio de esta requisición.' }}
                         </p>
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                             @foreach($availableFolios as $folio)
@@ -113,16 +113,10 @@
                 <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                     <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
                         <h2 class="font-semibold text-slate-900">3. Completa la solicitud</h2>
-                        <p class="mt-1 text-sm text-slate-500">Label Room revisará esta información y confirmará los folios antes de imprimir.</p>
+                        <p class="mt-1 text-sm text-slate-500">{{ $type === 'reprint' ? 'Label Room imprimirá los folios solicitados.' : 'Label Room revisará esta información antes de imprimir.' }}</p>
                     </div>
                     <div class="grid gap-4 p-5 md:grid-cols-2">
-                        @if($type === 'reprint')
-                            <div>
-                                <label for="copies" class="text-sm font-semibold text-slate-700">Copias por folio *</label>
-                                <input id="copies" name="copies" type="number" min="1" max="20" value="{{ old('copies', 1) }}" required
-                                       class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:ring-2 focus:ring-red-600">
-                            </div>
-                        @else
+                        @if($type !== 'reprint')
                             <div>
                                 <label for="additionalFolios" class="text-sm font-semibold text-slate-700">Folios adicionales</label>
                                 <input id="additionalFolios" name="additional_folios_count" type="number" min="0" max="500" value="{{ old('additional_folios_count', 0) }}" required

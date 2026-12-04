@@ -233,6 +233,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/master-action-requests/{master_action_request}/rework', [MasterActionRequestController::class, 'storeRework'])->name('master_action_requests.rework.store');
             Route::get('/master-action-requests/{master_action_request}', [MasterActionRequestController::class, 'show'])->name('master_action_requests.show');
             Route::post('/master-action-requests/{master_action_request}/approve', [MasterActionRequestController::class, 'approve'])->name('master_action_requests.approve');
+            Route::post('/master-action-requests/{master_action_request}/print', [MasterActionRequestController::class, 'printReprint'])->name('master_action_requests.print');
             Route::post('/master-action-requests/{master_action_request}/reject', [MasterActionRequestController::class, 'reject'])->name('master_action_requests.reject');
             Route::get('/master-requests', [MasterRequestController::class, 'index'])->name('master_requests.index');
             Route::get('/master-requests/create', [MasterRequestController::class, 'create'])->name('master_requests.create');

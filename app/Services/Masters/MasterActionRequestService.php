@@ -3,6 +3,7 @@
 namespace App\Services\Masters;
 
 use App\Models\MasterActionRequest;
+use App\Models\MasterPrintBatch;
 use App\Models\MasterRequest;
 use App\Models\MasterRequestFolio;
 use App\Models\User;
@@ -69,7 +70,6 @@ class MasterActionRequestService
                 'master_request_id' => $source->id,
                 'action_type' => $type,
                 'status' => MasterActionRequest::STATUS_PENDING,
-                'copies' => $type === MasterActionRequest::TYPE_REPRINT ? (int) $data['copies'] : null,
                 'additional_folios_count' => $type === MasterActionRequest::TYPE_REWORK
                     ? (int) ($data['additional_folios_count'] ?? 0)
                     : 0,
@@ -152,7 +152,7 @@ class MasterActionRequestService
                     masterRequest: $source,
                     folioIds: $selectedFolios->modelKeys(),
                     batchType: MasterActionRequest::TYPE_REPRINT,
-                    copies: $action->copies,
+                    copies: 1,
                     reason: $action->reason,
                     printedByUserId: $reviewer->id,
                     printedByName: $reviewer->name,
@@ -167,6 +167,28 @@ class MasterActionRequestService
             $action->save();
 
             return $action;
+        });
+    }
+
+    public function startReprint(MasterActionRequest $action, User $operator): MasterPrintBatch
+    {
+        return DB::transaction(function () use ($action, $operator): MasterPrintBatch {
+            $action = MasterActionRequest::query()->lockForUpdate()->findOrFail($action->id);
+
+            if ($action->action_type !== MasterActionRequest::TYPE_REPRINT) {
+                throw ValidationException::withMessages(['status' => 'Esta solicitud no es una reimpresión.']);
+            }
+
+            if ($action->isPending()) {
+                $action = $this->approve($action, $operator);
+            }
+
+            $batch = $action->resultingPrintBatch;
+            if ($action->status !== MasterActionRequest::STATUS_APPROVED || ! $batch || ! $batch->isPending()) {
+                throw ValidationException::withMessages(['status' => 'Esta solicitud no tiene una reimpresión pendiente.']);
+            }
+
+            return $batch;
         });
     }
 

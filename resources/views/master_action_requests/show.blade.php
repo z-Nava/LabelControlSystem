@@ -41,7 +41,7 @@
             @endforelse
         </div>
         <div class="mt-5 grid gap-4 sm:grid-cols-2">
-            <div><div class="text-xs uppercase text-slate-500">{{ $action->action_type === 'reprint' ? 'Copias por folio' : 'Folios adicionales' }}</div><div class="mt-1 font-semibold">{{ $action->action_type === 'reprint' ? $action->copies : $action->additional_folios_count }}</div></div>
+            @if($action->action_type === 'rework')<div><div class="text-xs uppercase text-slate-500">Folios adicionales</div><div class="mt-1 font-semibold">{{ $action->additional_folios_count }}</div></div>@endif
             <div><div class="text-xs uppercase text-slate-500">Motivo</div><div class="mt-1 whitespace-pre-wrap text-slate-800">{{ $action->reason }}</div></div>
         </div>
     </section>
@@ -80,11 +80,15 @@
         </section>
     @endif
 
-    @if($action->isPending())
+    @if($action->action_type === 'reprint' && ($action->isPending() || $action->resultingPrintBatch?->isPending()))
+        <form method="POST" action="{{ route('master_action_requests.print', $action) }}" class="rounded-2xl bg-white p-6 shadow">
+            @csrf
+            <button class="rounded-xl bg-red-600 px-4 py-3 font-semibold text-white hover:bg-red-500">Imprimir hojas Master</button>
+        </form>
+    @elseif($action->isPending())
         <section class="grid gap-5 lg:grid-cols-2">
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
                 <h2 class="font-semibold text-emerald-950">Confirmar solicitud</h2>
-                @if($action->action_type === 'rework')
                     @if($action->proposed_rework)
                         <p class="mt-2 text-sm text-emerald-900">Confirma el retrabajo preparado por Kiosk. Se volverán a validar las cantidades antes de crear la revisión.</p>
                         <form method="POST" action="{{ route('master_action_requests.approve', $action) }}" class="mt-5">
@@ -95,13 +99,6 @@
                         <p class="mt-2 text-sm text-emerald-900">Revisa y ajusta Jobs, modelo y piezas por folio. La revisión se creará al guardar el formulario; después podrás imprimirla.</p>
                         <a href="{{ route('master_action_requests.rework.create', $action) }}" class="mt-5 inline-flex w-full justify-center rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-600">Preparar retrabajo y cantidades</a>
                     @endif
-                @else
-                    <p class="mt-2 text-sm text-emerald-900">Se creará un lote de reimpresión con estos folios y copias. La impresión se hará desde Label Room.</p>
-                    <form method="POST" action="{{ route('master_action_requests.approve', $action) }}" class="mt-5">
-                        @csrf
-                        <button class="w-full rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-600">Confirmar y crear lote</button>
-                    </form>
-                @endif
             </div>
             <form method="POST" action="{{ route('master_action_requests.reject', $action) }}" class="rounded-2xl border border-red-200 bg-red-50 p-6">
                 @csrf
@@ -120,9 +117,7 @@
                 <a href="{{ route('master_reworks.show', $action->resulting_master_request_id) }}" class="mt-4 inline-flex rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white hover:bg-red-500">Abrir revisión #{{ $action->resulting_master_request_id }}</a>
                 <p class="mt-3 text-sm text-slate-700">Cantidades de la revisión: {{ $action->resultingMasterRequest?->folios?->sortBy('folio_number')->map(fn ($folio) => 'F'.$folio->folio_number.' · '.$folio->qty_for_folio.' pzas')->join(', ') ?: 'Consulta la revisión' }}.</p>
             @endif
-            @if($action->resulting_print_batch_id)
-                <a href="{{ route('master_print_batches.print', $action->resulting_print_batch_id) }}" target="_blank" class="mt-4 inline-flex rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white hover:bg-red-500">Abrir lote de reimpresión #{{ $action->resulting_print_batch_id }}</a>
-            @endif
+            @if($action->resulting_print_batch_id)<p class="mt-4 text-sm text-slate-700">Lote de reimpresión #{{ $action->resulting_print_batch_id }}</p>@endif
         </section>
     @endif
 </div>
