@@ -1,6 +1,7 @@
 import Swal from '../lib/sweetalert';
 import { mountCatalogPicker } from './utils/label-catalog';
 import { debounce } from './utils/debounce';
+import { updateQuantityBalance } from './utils/label-quantity';
 
 (function initializeKioskLabelRequestCreateForm() {
     const form = document.getElementById('kioskLabelRequestCreate');
@@ -47,6 +48,7 @@ import { debounce } from './utils/debounce';
     const modelMappingHint = byId('modelMappingHint');
     const lineTypeHint = byId('lineTypeHint');
     const quantityHint = byId('quantityHint');
+    const quantityLimit = inputs.quantity.max;
     const typeHint = byId('typeHint');
     const serialItemsHint = byId('serialItemsHint');
     const ratingItemsHint = byId('ratingItemsHint');
@@ -331,48 +333,8 @@ import { debounce } from './utils/debounce';
     }
 
     function validateQuantityAvailability() {
-        inputs.quantity.setCustomValidity('');
-        if (availableQuantity !== null) inputs.quantity.max = String(availableQuantity);
-
-        if (availableQuantity === null) {
-            return true;
-        }
-
-        const formattedAvailability = availableQuantity.toLocaleString('es-MX');
-        const requestedQuantity = Number(inputs.quantity.value || 0);
-
-        if (!inputs.quantity.value) {
-            setHint(
-                quantityHint,
-                `Disponible para solicitar: ${formattedAvailability}.`,
-                availableQuantity > 0 ? 'text-emerald-700' : 'text-red-700',
-            );
-            return true;
-        }
-
-        if (requestedQuantity < 1) {
-            inputs.quantity.setCustomValidity('La cantidad debe ser al menos 1.');
-            setHint(quantityHint, 'Captura una cantidad de al menos 1 etiqueta.', 'text-red-700');
-            return false;
-        }
-
-        if (requestedQuantity > availableQuantity) {
-            inputs.quantity.setCustomValidity(`La cantidad no puede superar ${availableQuantity}.`);
-            setHint(
-                quantityHint,
-                `Excede la disponibilidad por ${(requestedQuantity - availableQuantity).toLocaleString('es-MX')}. Reduce la cantidad a ${formattedAvailability} o menos.`,
-                'text-red-700',
-            );
-            return false;
-        }
-
-        setHint(
-            quantityHint,
-            `Cantidad válida. Quedarán ${(availableQuantity - requestedQuantity).toLocaleString('es-MX')} disponibles en el Job.`,
-            'text-emerald-700',
-        );
-
-        return true;
+        const remaining = updateQuantityBalance(inputs.quantity, quantityHint, availableQuantity);
+        setText(capacity.available, remaining === null || remaining < 0 ? '—' : remaining.toLocaleString('es-MX'));
     }
 
     function validateDistinctPartNumbers(partNumberInputs, hint, label, isEnabled) {
@@ -432,12 +394,11 @@ import { debounce } from './utils/debounce';
         availableQuantity = null;
         oraclePo = '';
         inputs.assembly.value = '';
-        inputs.quantity.removeAttribute('max');
-        inputs.quantity.setCustomValidity('');
+        inputs.quantity.max = quantityLimit;
+        validateQuantityAvailability();
         capacity.container.classList.add('hidden');
         capacity.container.classList.remove('grid');
         setHint(jobHint, message);
-        setHint(quantityHint, 'Primero valida el Job para conocer la disponibilidad.');
 
         if (clearModels) {
             applyMappedModel(null, { clearManual: true, status: 'pending' });
@@ -492,18 +453,16 @@ import { debounce } from './utils/debounce';
             inputs.assembly.value = data.assembly || '';
             inputs.po.value = data.ttl_cust_po || inputs.po.value;
             inputs.destination.value = data.ship_code || inputs.destination.value;
-            inputs.quantity.max = String(Math.max(availableQuantity, 0));
+            inputs.quantity.max = String(Math.min(availableQuantity, Number(quantityLimit)));
             applyMappedModel(data.mapped_model, { status: 'resolved' });
             applyRatingCatalog(data.rating_options);
 
             setText(capacity.jobQty, Number(data.job_qty || 0).toLocaleString('es-MX'));
             setText(capacity.reserved, Number(data.reserved_quantity || 0).toLocaleString('es-MX'));
-            setText(capacity.available, availableQuantity.toLocaleString('es-MX'));
             capacity.container.classList.remove('hidden');
             capacity.container.classList.add('grid');
 
             setHint(jobHint, 'Job válido para Empaque.', 'text-emerald-700');
-            setHint(quantityHint, `Máximo disponible para solicitar: ${availableQuantity.toLocaleString('es-MX')}.`, availableQuantity > 0 ? 'text-emerald-700' : 'text-red-700');
             validateQuantityAvailability();
             updateFormGuidance();
         } catch (error) {

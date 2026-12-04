@@ -1,5 +1,6 @@
 import Swal from '../lib/sweetalert';
 import { mountCatalogPicker } from './utils/label-catalog';
+import { updateQuantityBalance } from './utils/label-quantity';
 
 (() => {
     const form = document.getElementById('kioskLpkLabelRequestCreate');
@@ -179,7 +180,13 @@ import { mountCatalogPicker } from './utils/label-catalog';
                 field(item, 'model').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][model]`;
                 field(item, 'catalog_mapping_id').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][catalog_mapping_id]`;
                 catalogPicker(field(item, 'job_number'));
-                field(item, 'quantity').name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][quantity]`;
+                const quantity = field(item, 'quantity');
+                quantity.name = `lpk_label_groups[${groupIndex}][items][${itemIndex}][quantity]`;
+                const hint = item.querySelector('[data-quantity-hint]');
+                hint.id = `lpk-quantity-hint-${groupIndex}-${itemIndex}`;
+                const balance = item.querySelector('[data-quantity-balance]');
+                balance.id = `lpk-quantity-balance-${groupIndex}-${itemIndex}`;
+                quantity.setAttribute('aria-describedby', `${balance.id} ${hint.id}`);
                 item.querySelector('.remove-lpk-label-item')?.classList.toggle('hidden', items.length === 1);
             });
         });
@@ -222,37 +229,86 @@ import { mountCatalogPicker } from './utils/label-catalog';
         });
     }
 
-    function productionReservations() {
+    function syncSerialQuantities() {
+        const ratings = new Map();
+        const serials = [];
+        for (const group of labelGroupsContainer.querySelectorAll('.lpk-label-group')) {
+            const type = field(group, 'label_type').value;
+            const part = normalize(field(group, 'part_number').value);
+            for (const item of group.querySelectorAll('.lpk-label-item')) {
+                const job = field(item, 'job_number');
+                const key = JSON.stringify([normalize(job.value), normalize(field(item, 'model').value)]);
+                const quantity = field(item, 'quantity');
+                const hint = item.querySelector('[data-quantity-hint]');
+                quantity.readOnly = type === 'serial';
+                quantity.required = !quantity.readOnly;
+                if (type === 'serial') {
+                    serials.push({ job, key, quantity, hint });
+                } else {
+                    hint.textContent = '';
+                    if (type === 'rating' && job.dataset.validatedJob && part) {
+                        if (!ratings.has(key)) ratings.set(key, []);
+                        ratings.get(key).push({ part, quantity });
+                    }
+                }
+            }
+        }
+
+        const pairedRatings = new Set();
+        let firstError = null;
+        for (const { job, key, quantity, hint } of serials) {
+            const picker = catalogPickers.get(job);
+            const control = normalize(picker?.selected()?.rating_part_number);
+            const candidates = (ratings.get(key) || []).filter((rating) => !control || rating.part === control);
+            const rating = candidates[0];
+            let message = '';
+            if (!job.dataset.validatedJob) {
+                message = 'La cantidad se toma de Rating al validar el Job.';
+            } else if (picker?.select.required) {
+                message = 'Selecciona la relación de catálogo que identifica el Rating de este Serial.';
+            } else if (candidates.length > 1) {
+                message = 'Hay varios Ratings para este Job y modelo. Elige el Rating en el catálogo o solicita cada pareja por separado.';
+            } else if (!rating) {
+                message = `Agrega Rating${control ? ' ' + control : ''} para el mismo Job y modelo.`;
+            } else if (pairedRatings.has(rating)) {
+                message = 'Este Rating ya está ligado a otro Serial del mismo Job y modelo.';
+            }
+            if (message) {
+                quantity.value = '';
+                hint.textContent = message;
+                firstError ??= { job, message };
+            } else {
+                pairedRatings.add(rating);
+                quantity.value = rating.quantity.value;
+                hint.textContent = `La cantidad se captura en Rating ${rating.part}.`;
+            }
+        }
+        return firstError;
+    }
+
+    function updateProductionBalances() {
         const reservations = new Map();
 
         labelGroupsContainer.querySelectorAll('.lpk-label-item').forEach((item) => {
-            const jobNumber = normalize(field(item, 'job_number').value);
-            const quantity = Number(field(item, 'quantity').value || 0);
-
-            if (jobNumber && quantity > (reservations.get(jobNumber) || 0)) {
-                reservations.set(jobNumber, quantity);
+            const job = field(item, 'job_number');
+            const jobNumber = job.dataset.validatedJob;
+            const available = jobNumber ? Number(job.dataset.availableQuantity) : null;
+            const input = field(item, 'quantity');
+            const remaining = updateQuantityBalance(input, item.querySelector('[data-quantity-balance]'), available);
+            const quantity = input.valueAsNumber;
+            if (remaining !== null && quantity > (reservations.get(jobNumber)?.quantity ?? 0)) {
+                reservations.set(jobNumber, { quantity, remaining });
             }
         });
 
-        return reservations;
-    }
-
-    function validateQuantityForRow(jobInput) {
-        const item = jobInput.closest('.lpk-label-item');
-
-        if (!item) return;
-
-        const quantityInput = field(item, 'quantity');
-        const available = Number(jobInput.dataset.availableQuantity);
-        quantityInput.setCustomValidity('');
-
-        if (
-            jobInput.dataset.validatedJob
-            && Number.isFinite(available)
-            && Number(quantityInput.value || 0) > available
-        ) {
-            quantityInput.setCustomValidity(`La cantidad no puede superar la disponibilidad del Job (${available}).`);
-        }
+        document.getElementById('lpkReservationSummary').hidden = !reservations.size;
+        document.getElementById('lpkPreviewReservations').textContent =
+            Array.from(reservations, ([job, { quantity, remaining }]) => {
+                const balance = remaining < 0
+                    ? `Exceso ${(-remaining).toLocaleString('es-MX')}`
+                    : `Pendientes ${remaining.toLocaleString('es-MX')}`;
+                return `${job} · Reserva ${quantity.toLocaleString('es-MX')} · ${balance}`;
+            }).join('\n');
     }
 
     async function fetchJob(jobNumber) {
@@ -290,6 +346,7 @@ import { mountCatalogPicker } from './utils/label-catalog';
             input.setCustomValidity('');
             setStatus(input, 'Pendiente de validar.');
             setJobModelState(input, null, { clearManual: true, status: 'pending' });
+            updatePreview();
             return;
         }
 
@@ -327,7 +384,7 @@ import { mountCatalogPicker } from './utils/label-catalog';
             const isShipping = Boolean(input.closest('.lpk-shipping-item'));
             const detail = data.assembly ? ` · ${data.assembly}` : '';
             const availability = isShipping ? 'Job válido (informativo)'
-                : `Job válido · disponible ${Number(data.available_quantity || 0).toLocaleString('es-MX')}`;
+                : `Job válido · disponible al iniciar ${Number(data.available_quantity || 0).toLocaleString('es-MX')}`;
             setStatus(input, `${availability}${detail}`, 'text-emerald-700');
             setJobModelState(input, data.mapped_model, { status: 'resolved' });
             jobCatalogs.set(input, data.rating_options || []);
@@ -343,15 +400,14 @@ import { mountCatalogPicker } from './utils/label-catalog';
                     }
                 }
             }
-
-            validateQuantityForRow(input);
-            updatePreview();
         } catch (error) {
             if (input.dataset.lookupToken !== token || normalize(input.value) !== jobNumber) return;
             clearJobCatalog(input);
             input.setCustomValidity('No fue posible validar el Job en este momento.');
             setStatus(input, 'No fue posible consultar Oracle. Intenta nuevamente.', 'text-red-700');
             setJobModelState(input, null, { status: 'pending' });
+        } finally {
+            if (input.dataset.lookupToken === token && normalize(input.value) === jobNumber) updatePreview();
         }
     }
 
@@ -373,11 +429,9 @@ import { mountCatalogPicker } from './utils/label-catalog';
 
     function updatePreview() {
         syncShippingRequirements();
-        const reservations = productionReservations();
-        document.getElementById('lpkReservationSummary').hidden = !reservations.size;
-        document.getElementById('lpkReservationHeading').textContent = 'Reserva por Job · se toma la cantidad mayor';
-        document.getElementById('lpkPreviewReservations').textContent =
-            Array.from(reservations, ([job, quantity]) => `${job} · ${quantity.toLocaleString('es-MX')}`).join('\n');
+        const pairingError = syncSerialQuantities();
+        updateProductionBalances();
+        return pairingError;
     }
 
     function filterLines() {
@@ -447,9 +501,6 @@ import { mountCatalogPicker } from './utils/label-catalog';
         if (event.target.matches('.lpk-shipping-item [data-field="po_number"], .lpk-shipping-item [data-field="destination"]')) {
             delete event.target.dataset.oracleAuto;
         }
-        if (event.target.matches('.lpk-item-quantity')) {
-            validateQuantityForRow(event.target.closest('.lpk-label-item').querySelector('.lpk-job-input'));
-        }
         if (event.target.matches('[data-field="part_number"]')) {
             const group = event.target.closest('.lpk-label-group, .lpk-shipping-group');
             delete event.target.dataset.catalogAuto;
@@ -486,7 +537,6 @@ import { mountCatalogPicker } from './utils/label-catalog';
             if (normalize(input.value) !== input.dataset.validatedJob) {
                 input.setCustomValidity('Espera a que el Job quede validado en Oracle.');
             }
-            validateQuantityForRow(input);
         });
 
         if (!groups.length) {
@@ -501,7 +551,17 @@ import { mountCatalogPicker } from './utils/label-catalog';
 
 
         groups.forEach((group) => refreshGroupCatalog(group, false));
+        const pairingError = updatePreview();
         if (!form.reportValidity()) return;
+        if (pairingError) {
+            await Swal.fire({
+                icon: 'warning',
+                title: 'Revisa el Rating de este Serial',
+                text: `Job ${pairingError.job.value}. ${pairingError.message}`,
+            });
+            pairingError.job.focus();
+            return;
+        }
 
         const review = document.createElement('div');
         review.className = 'space-y-3 text-left text-sm text-slate-800';

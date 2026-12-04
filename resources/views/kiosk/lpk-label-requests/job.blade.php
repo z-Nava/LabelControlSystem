@@ -24,9 +24,13 @@
                 <input data-field="destination" type="text" value="{{ $item['destination'] ?? '' }}" maxlength="80" class="kiosk-label-field uppercase" />
             </label>
         @else
-            <label class="kiosk-label-caption">Cantidad para este Job
-                <input data-field="quantity" type="number" value="{{ $item['quantity'] ?? '' }}" min="1" max="100000" required class="lpk-item-quantity kiosk-label-field" />
-            </label>
+            <div>
+                <label class="kiosk-label-caption">Cantidad para este Job
+                    <input data-field="quantity" type="number" value="{{ $item['quantity'] ?? '' }}" min="1" max="100000" {{ ($group['label_type'] ?? null) === 'serial' ? 'readonly' : 'required' }} class="lpk-item-quantity kiosk-label-field" />
+                </label>
+                <p data-quantity-balance role="status" class="mt-1 text-sm empty:hidden"></p>
+                <p data-quantity-hint class="mt-1 text-sm text-slate-600 empty:hidden"></p>
+            </div>
         @endif
     </div>
     <div data-relation-slot hidden></div>

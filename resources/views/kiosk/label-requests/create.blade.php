@@ -30,13 +30,13 @@
                     <label for="quantityRequested" class="kiosk-label-caption">Cantidad general del Job</label>
                     <input id="quantityRequested" type="number" name="quantity_requested" min="1" max="100000" value="{{ old('quantity_requested') }}" required aria-describedby="quantityAppliesTo quantityHint" class="kiosk-label-field" />
                     <p id="quantityAppliesTo" class="mt-1 text-sm text-slate-600">Aplica a cada NP de Serial, Rating e Inner.</p>
-                    <p id="quantityHint" class="mt-1 text-sm text-slate-600"></p>
+                    <p id="quantityHint" role="status" class="mt-1 text-sm empty:hidden"></p>
                 </div>
             </div>
             <dl id="jobCapacitySummary" class="mt-3 hidden grid-cols-3 gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
                 <div><dt class="text-slate-600">Total del Job</dt><dd id="jobQtyValue" class="font-semibold tabular-nums">—</dd></div>
                 <div><dt class="text-slate-600">Ya solicitado</dt><dd id="reservedQuantityValue" class="font-semibold tabular-nums">—</dd></div>
-                <div><dt class="font-semibold text-slate-800">Disponible</dt><dd id="availableQuantityValue" class="font-bold tabular-nums">—</dd></div>
+                <div><dt class="font-semibold text-slate-800">Saldo al enviar</dt><dd id="availableQuantityValue" class="font-bold tabular-nums">—</dd></div>
             </dl>
             <div class="mt-4 grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="kiosk-label-caption">Ensamble del Job

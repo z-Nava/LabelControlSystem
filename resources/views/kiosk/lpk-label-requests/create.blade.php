@@ -21,19 +21,19 @@
         <section class="kiosk-label-panel" aria-labelledby="productionHeading">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 id="productionHeading" class="kiosk-label-heading">Serial, Rating e Inner</h2>
-                    <p class="mt-1 text-sm text-slate-600">Agrupa los Jobs que usan el mismo tipo y número de parte (NP).</p>
+                    <h2 id="productionHeading" class="kiosk-label-heading">Rating, Serial e Inner</h2>
+                    <p class="mt-1 text-sm text-slate-600">Agrupa los Jobs por tipo y número de parte (NP). Si pides Serial, captura la cantidad en Rating para ese Job y modelo.</p>
                 </div>
                 <button id="addLpkLabelGroup" type="button" class="kiosk-label-secondary">Agregar grupo de etiquetas</button>
             </div>
             <div id="lpkLabelGroups" class="space-y-3 empty:hidden [&:not(:empty)]:mt-4">
-                @foreach(old('lpk_label_groups', session()->hasOldInput() ? [] : [['label_type' => 'serial']]) as $group)
+                @foreach(old('lpk_label_groups', session()->hasOldInput() ? [] : [['label_type' => 'rating']]) as $group)
                     @include('kiosk.lpk-label-requests.group', ['shipping' => false])
                 @endforeach
             </div>
             <p id="lpkCatalogMarketHint" class="mt-2 text-sm text-slate-600 empty:hidden"></p>
             <div id="lpkReservationSummary" hidden class="mt-3 border-t border-slate-200 pt-3 text-sm">
-                <p id="lpkReservationHeading" class="font-semibold"></p>
+                <p id="lpkReservationHeading" class="font-semibold">Saldo por Job · se descuenta la cantidad mayor</p>
                 <p id="lpkPreviewReservations" class="mt-1 whitespace-pre-line break-words text-slate-700"></p>
             </div>
         </section>
