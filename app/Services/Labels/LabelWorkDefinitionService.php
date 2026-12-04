@@ -22,9 +22,10 @@ class LabelWorkDefinitionService
         if ($request->hasGroupedLpkDetails()) {
             foreach ($request->lpkLabelGroups as $group) {
                 foreach ($group->items as $item) {
+                    $destination = $request->catalog_context['item_'.$item->id]['destination'] ?? null;
                     $lines->push($this->line('item_'.$item->id, $group->label_type, $group->part_number,
-                        [['job_number' => $item->job_number, 'model' => $item->model, 'po_number' => $item->po_number]],
-                        $item->quantity, $item->po_number));
+                        [['job_number' => $item->job_number, 'model' => $item->model, 'po_number' => $item->po_number, 'destination' => $destination]],
+                        $item->quantity, $item->po_number, $destination));
                 }
             }
             foreach ($request->lpkShippingGroups as $group) {
@@ -67,7 +68,8 @@ class LabelWorkDefinitionService
             if ($line['catalog_rating']) {
                 $line['rating_part_number'] = $line['catalog_rating'];
                 $line['rating_options'] = [$snapshot];
-                $line['assembly_number'] = $snapshot['assembly_part_number'];
+                $line['assembly_number'] = $snapshot['assembly_part_number'] ?? $assembly;
+                $line['folio_family'] = $snapshot['folio_family'] ?? $family;
             }
             $line['requires_folios'] = in_array($line['label_type'], ['serial', 'rating'], true);
 

@@ -20,7 +20,7 @@ class LabelRequest extends Model
 
     public const FOLIO_MODES = [
         'new' => 'Folios nuevos',
-        self::FOLIO_MODE_LOST_REWORK => 'Retrabajo por faltantes · folios nuevos',
+        self::FOLIO_MODE_LOST_REWORK => 'Retrabajo de etiquetas',
     ];
 
     public const JOB_STATUSES = ['P' => 'Pendiente', 'C' => 'Corriendo', 'RE' => 'Reetiquetado', 'OF' => 'Orden finalizada'];
@@ -481,6 +481,13 @@ class LabelRequest extends Model
             }
         }
 
+        if ($this->isLostLabelRework()) {
+            $context = $this->catalog_context ?? [];
+            foreach ($lines as $index => $line) {
+                $lines[$index]['quantity'] = $context['line_'.$index]['rework_quantity'] ?? $line['quantity'];
+            }
+        }
+
         return $lines;
     }
 
@@ -532,6 +539,7 @@ class LabelRequest extends Model
                     'model' => $item->model,
                     'job_number' => $item->job_number,
                     'po_number' => $item->po_number,
+                    'destination' => $this->catalog_context['item_'.$item->id]['destination'] ?? null,
                     'quantity' => (int) $item->quantity,
                 ];
             }

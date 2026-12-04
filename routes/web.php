@@ -85,7 +85,10 @@ Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(funct
 
     Route::middleware('kiosk.option:labels')->group(function () {
         Route::get('/label-requests/lookup-job', [KioskLabelRequestController::class, 'lookup'])->name('label_requests.lookup_job');
-        Route::get('/label-requests/lookup-rework-source', [KioskLabelRequestController::class, 'lookupReworkSource'])->name('label_requests.lookup_rework_source');
+        Route::get('/label-requests/rework', [KioskLabelRequestController::class, 'rework'])->name('label_requests.rework');
+        Route::get('/label-requests/rework/po-destinations', [KioskLabelRequestController::class, 'reworkPoDestinations'])->name('label_requests.rework.po_destinations');
+        Route::get('/label-requests/rework/{source}', [KioskLabelRequestController::class, 'editRework'])->whereNumber('source')->name('label_requests.rework.edit');
+        Route::post('/label-requests/rework/{source}', [KioskLabelRequestController::class, 'storeRework'])->whereNumber('source')->name('label_requests.rework.store');
         Route::get('/label-requests/create', [KioskLabelRequestController::class, 'createStandard'])->name('label_requests.create');
         Route::post('/label-requests', [KioskLabelRequestController::class, 'storeStandard'])->name('label_requests.store');
     });
@@ -95,6 +98,10 @@ Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(funct
 
     Route::middleware('kiosk.option:lpk')->group(function () {
         Route::get('/lpk-label-requests/lookup-job', [KioskLabelRequestController::class, 'lookup'])->name('lpk_label_requests.lookup_job');
+        Route::get('/lpk-label-requests/rework', [KioskLabelRequestController::class, 'rework'])->name('lpk_label_requests.rework');
+        Route::get('/lpk-label-requests/rework/po-destinations', [KioskLabelRequestController::class, 'reworkPoDestinations'])->name('lpk_label_requests.rework.po_destinations');
+        Route::get('/lpk-label-requests/rework/{source}', [KioskLabelRequestController::class, 'editRework'])->whereNumber('source')->name('lpk_label_requests.rework.edit');
+        Route::post('/lpk-label-requests/rework/{source}', [KioskLabelRequestController::class, 'storeRework'])->whereNumber('source')->name('lpk_label_requests.rework.store');
         Route::get('/lpk-label-requests/create', [KioskLabelRequestController::class, 'createLpk'])->name('lpk_label_requests.create');
         Route::post('/lpk-label-requests', [KioskLabelRequestController::class, 'storeLpk'])->name('lpk_label_requests.store');
     });
@@ -270,6 +277,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::middleware('module_access:labels')->group(function () {
             Route::get('/label-requests/weeks', [LabelRoomAdministrationController::class, 'weeks'])->name('label_requests.weeks');
+            Route::get('/label-requests/weeks/register', [LabelRoomAdministrationController::class, 'registerPeriod'])->name('label_requests.weeks.register');
             Route::get('/label-requests/weeks/status', [LabelRoomAdministrationController::class, 'periodStatus'])->name('label_requests.weeks.status');
             Route::post('/label-requests/weeks/initialize', [LabelRoomAdministrationController::class, 'initializeWeek'])->name('label_requests.weeks.initialize');
             Route::get('/label-requests/jobs', [LabelRoomAdministrationController::class, 'jobs'])->name('label_requests.jobs');

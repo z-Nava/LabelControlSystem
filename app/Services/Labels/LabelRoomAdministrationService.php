@@ -73,16 +73,16 @@ class LabelRoomAdministrationService
         if (! in_array($request->folio_mode, array_keys(LabelRequest::FOLIO_MODES), true)) {
             throw ValidationException::withMessages(['folio_mode' => 'Este tipo de trabajo ya no se puede liberar desde la aplicación.']);
         }
+        $lines = $this->definitions->forRequest($request);
         if ($request->isLostLabelRework()) {
             $source = LabelRequest::query()->whereKey($request->source_label_request_id)
                 ->when($lockSources, fn ($query) => $query->lockForUpdate())->first();
             if (! $source) {
                 throw ValidationException::withMessages(['source_label_request_id' => 'La requisición original no está disponible.']);
             }
-            $this->lostLabelReworks->assertValid($request, $source);
+            $this->lostLabelReworks->assertValid($request, $source, $lines);
         }
 
-        $lines = $this->definitions->forRequest($request);
         if ($lines->isEmpty() || $lines->keys()->sort()->values()->all() !== collect(array_keys($data['tasks'] ?? []))->sort()->values()->all()) {
             throw ValidationException::withMessages(['tasks' => 'El detalle cambió. Abre nuevamente la revisión de la requisición.']);
         }
@@ -92,6 +92,7 @@ class LabelRoomAdministrationService
         $bundles = [];
         $tasks = [];
         $nextByPeriod = [];
+        $catalogContext = $request->catalog_context ?? [];
 
         foreach ($lines as $key => $line) {
             $input = $data['tasks'][$key];
@@ -132,12 +133,17 @@ class LabelRoomAdministrationService
                     $matchingRatings = $lines->where('label_type', 'rating')
                         ->where('job_number', $line['job_number'])
                         ->where('model', $line['model']);
-                    if ($matchingRatings->isNotEmpty() && ! $matchingRatings->contains('part_number', $rating)) {
+                    if (($request->isLostLabelRework() || $matchingRatings->isNotEmpty()) && ! $matchingRatings->contains('part_number', $rating)) {
                         throw ValidationException::withMessages(['tasks' => 'Serial debe usar el NP Rating de su contraparte en esta requisición.']);
                     }
                 }
 
-                $bundleKey = json_encode([$line['job_number'], $line['model'], $rating, $market]);
+                // Distinct original sets keep distinct ranges even if their models are corrected to the same value.
+                $identity = [$line['job_number'], $line['model'], $rating, $market];
+                if (isset($catalogContext[$key]['rework_option'])) {
+                    $identity[] = $catalogContext[$key]['rework_option'];
+                }
+                $bundleKey = json_encode($identity);
                 $task['bundle_key'] = $bundleKey;
                 $task['folio_family'] = $family;
                 $task['rating_part_number'] = $rating;
@@ -403,7 +409,9 @@ class LabelRoomAdministrationService
             foreach ($task->jobs as $job) {
                 $key = json_encode([$job['job_number'], $job['model'] ?? '']);
                 $jobPo = ($job['po_number'] ?? null) ?: ($task->po_number ?: $request->po_number);
-                $jobDestination = ($job['destination'] ?? null) ?: ($task->destination ?: $request->destination);
+                $jobDestination = $request->isLpk() && $request->isLostLabelRework() && array_key_exists('destination', $job)
+                    ? $job['destination']
+                    : (($job['destination'] ?? null) ?: ($task->destination ?: $request->destination));
                 $row = $rows[$key] ?? [
                     'job_number' => $job['job_number'], 'model' => $job['model'] ?? '',
                     'po_number' => $jobPo, 'destination' => $jobDestination,

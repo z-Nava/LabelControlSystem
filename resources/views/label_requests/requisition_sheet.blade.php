@@ -213,7 +213,7 @@
 
         @if($labelRequest->isLostLabelRework())
             <div class="border-b border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
-                Reposición por faltantes · requisición original #{{ $labelRequest->source_label_request_id }} · turno que reporta: {{ $labelRequest->shift?->code ?: '—' }}<br>
+                Retrabajo de etiquetas · requisición original #{{ $labelRequest->source_label_request_id }} · turno que reporta: {{ $labelRequest->shift?->code ?: '—' }}<br>
                 Motivo: {{ $labelRequest->rework_reason }}. Los folios originales permanecen registrados.
             </div>
         @endif

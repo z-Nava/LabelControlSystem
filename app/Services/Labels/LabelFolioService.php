@@ -81,7 +81,11 @@ class LabelFolioService
             $this->assertValidPeriodNumber($periodType, $periodNumber);
             $operationalWeek = (int) ($data['control_week'] ?? now(config('app.display_timezone'))->isoWeek());
 
-            $this->insertPeriod($part, $market, $periodType, $year, $periodNumber, $operationalWeek);
+            if (! $this->insertPeriod($part, $market, $periodType, $year, $periodNumber, $operationalWeek)) {
+                throw ValidationException::withMessages([
+                    'label_part_number' => 'Este periodo ya tiene control de consecutivos. Los folios se actualizan automáticamente al liberar las requisiciones.',
+                ]);
+            }
             $record = $this->findPeriod($part, $market, $periodType, $year, $periodNumber, true);
             $minimum = $this->minimumVerifiedFolio($record);
 
@@ -94,9 +98,7 @@ class LabelFolioService
             $before = (int) $record->last_serial_number;
             $record->update([
                 'last_serial_number' => (int) $data['last_serial_number'],
-                'opening_serial_number' => $record->initialized_by_user_id
-                    ? $record->opening_serial_number
-                    : (int) $data['last_serial_number'],
+                'opening_serial_number' => (int) $data['last_serial_number'],
                 'opening_notes' => $data['opening_notes'],
                 'initialized_by_user_id' => $user->id,
             ]);
@@ -152,9 +154,9 @@ class LabelFolioService
         }
     }
 
-    private function insertPeriod(string $part, string $market, string $periodType, int $year, int $periodNumber, int $operationalWeek): void
+    private function insertPeriod(string $part, string $market, string $periodType, int $year, int $periodNumber, int $operationalWeek): bool
     {
-        DB::table('serial_weeks')->insertOrIgnore([
+        return DB::table('serial_weeks')->insertOrIgnore([
             'label_part_number' => $this->normalize($part),
             'folio_family' => null,
             'serial_standard' => strtoupper(trim($market)),
@@ -166,12 +168,12 @@ class LabelFolioService
             'opening_serial_number' => 0,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]) === 1;
     }
 
-    private function minimumVerifiedFolio(SerialPeriod $record): int
+    public function minimumVerifiedFolio(SerialPeriod $record): int
     {
-        $minimum = $this->highWater($record);
+        $minimum = $record->exists ? $this->highWater($record) : 0;
 
         if ($record->period_type !== SerialPeriods::WEEK) {
             return $minimum;

@@ -1,307 +1,135 @@
-@extends('layouts.kiosk', ['title' => 'Nueva requisición de etiquetas'])
+@extends('layouts.kiosk', ['title' => 'Requisición de etiquetas', 'mainClass' => 'max-w-6xl'])
 
 @section('content')
-<div class="space-y-6">
-    @include('kiosk.partials.request-guide', [
-        'title' => 'Crear requisición de etiquetas',
-        'description' => 'Captura únicamente las etiquetas que necesita producción. La vista te indicará qué datos completar y validará el Job antes del envío.',
-        'steps' => [
-            ['title' => 'Identifica la operación', 'description' => 'Confirma fecha, línea, turno y líder.'],
-            ['title' => 'Valida el Job', 'description' => 'Espera la confirmación de Oracle y revisa la disponibilidad.'],
-            ['title' => 'Indica las etiquetas', 'description' => 'Selecciona los tipos y captura solamente sus NP.'],
-            ['title' => 'Confirma y envía', 'description' => 'Al confirmar, el kiosco imprime un comprobante por tipo solicitado. Si un tipo ocupa varias etiquetas, salen numeradas con el mismo folio.'],
-        ],
-    ])
+<div class="space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Requisición de etiquetas</h1>
+        <nav class="flex flex-wrap items-center gap-2" aria-label="Acciones de requisición">
+            <a href="{{ route('kiosk.label_requests.rework') }}" class="kiosk-label-primary">Solicitar retrabajo</a>
+            <a href="{{ route('kiosk.dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-slate-700 underline underline-offset-4 hover:bg-white">Volver al menú</a>
+        </nav>
+    </header>
 
     @include('kiosk.partials.form-errors')
 
-    <div class="mx-auto max-w-7xl">
-        <form id="kioskLabelRequestCreate"
-              data-lookup-url="{{ route('kiosk.label_requests.lookup_job') }}"
-              class="min-w-0 space-y-4"
-              method="POST"
-              action="{{ route('kiosk.label_requests.store') }}">
-            @csrf
-            @include('kiosk.partials.label-folio-mode')
+    <form id="kioskLabelRequestCreate" class="space-y-4"
+          data-lookup-url="{{ route('kiosk.label_requests.lookup_job') }}"
+          method="POST" action="{{ route('kiosk.label_requests.store') }}">
+        @csrf
+        @include('kiosk.partials.label-operation')
 
-            <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div class="flex items-start gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">1</span>
+        <section class="kiosk-label-panel" aria-labelledby="jobHeading">
+            <h2 id="jobHeading" class="kiosk-label-heading">Job y cantidad</h2>
+            <div class="mt-3 grid gap-4 md:grid-cols-2">
+                <div>
+                    <label for="jobNumber" class="kiosk-label-caption">Job de Empaque</label>
+                    <input id="jobNumber" type="text" name="job_number" value="{{ old('job_number') }}" maxlength="40" pattern="^[0-9A-Za-z\-]+$" placeholder="Número de Job" autocomplete="off" spellcheck="false" required aria-describedby="jobHint" class="kiosk-label-field uppercase" />
+                    <p id="jobHint" class="mt-2 text-sm text-slate-600" role="status">Escribe el Job para consultar su disponibilidad.</p>
+                </div>
+                <div>
+                    <label for="quantityRequested" class="kiosk-label-caption">Cantidad general del Job</label>
+                    <input id="quantityRequested" type="number" name="quantity_requested" min="1" max="100000" value="{{ old('quantity_requested') }}" required aria-describedby="quantityAppliesTo quantityHint" class="kiosk-label-field" />
+                    <p id="quantityAppliesTo" class="mt-1 text-sm text-slate-600">Aplica a cada NP de Serial, Rating e Inner.</p>
+                    <p id="quantityHint" role="status" class="mt-1 text-sm empty:hidden"></p>
+                </div>
+            </div>
+            <dl id="jobCapacitySummary" class="mt-3 hidden grid-cols-3 gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                <div><dt class="text-slate-600">Total del Job</dt><dd id="jobQtyValue" class="font-semibold tabular-nums">—</dd></div>
+                <div><dt class="text-slate-600">Ya solicitado</dt><dd id="reservedQuantityValue" class="font-semibold tabular-nums">—</dd></div>
+                <div><dt class="font-semibold text-slate-800">Saldo al enviar</dt><dd id="availableQuantityValue" class="font-bold tabular-nums">—</dd></div>
+            </dl>
+            <div class="mt-4 grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label class="kiosk-label-caption">Ensamble del Job
+                    <input id="assemblyInfo" type="text" readonly placeholder="Desde Oracle" class="kiosk-label-field" />
+                </label>
+                <div>
+                    <label for="modelInput" class="kiosk-label-caption">Modelo general (opcional)</label>
+                    <input id="modelInput" type="text" name="model" value="{{ old('model') }}" maxlength="80" aria-describedby="modelMappingHint" class="mapped-model-input kiosk-label-field" />
+                    <p id="modelMappingHint" class="mt-1 text-sm text-slate-600"></p>
+                </div>
+                <label class="kiosk-label-caption">PO
+                    <input id="poNumber" type="text" name="po_number" value="{{ old('po_number') }}" maxlength="80" pattern="[A-Za-z0-9\-\/\s_]+" placeholder="Desde Oracle" class="kiosk-label-field" />
+                </label>
+                <label class="kiosk-label-caption">Destino
+                    <input id="destination" type="text" name="destination" value="{{ old('destination') }}" maxlength="80" pattern="[A-Za-z0-9\-\/\s_]+" placeholder="Desde Oracle" class="kiosk-label-field" />
+                </label>
+            </div>
+        </section>
+
+        <section class="kiosk-label-panel space-y-4" aria-labelledby="labelsHeading">
+            <fieldset>
+                <legend id="labelsHeading" class="kiosk-label-heading">Etiquetas que necesitas</legend>
+                <p id="typeHint" class="mt-1 text-sm text-slate-600">Selecciona uno o varios tipos.</p>
+                <div class="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+                    @foreach($labelTypes as $type)
+                        <label data-label-type-card class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-800 focus-within:ring-2 focus-within:ring-red-600 aria-disabled:cursor-default">
+                            <input id="{{ $type['id'] }}" type="checkbox" name="{{ $type['name'] }}" value="1" @checked(old($type['name'])) aria-describedby="typeHint" class="rounded accent-red-600" />
+                            {{ $type['label'] }}
+                        </label>
+                    @endforeach
+                </div>
+            </fieldset>
+
+            @foreach(['serial' => $serialItems, 'rating' => $ratingItems] as $type => $items)
+                <div id="{{ $type }}Fields" @class(['kiosk-label-group', 'hidden' => !old('include_'.$type)])>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-bold text-slate-900">{{ ucfirst($type) }}</h3>
+                        <button id="add{{ ucfirst($type) }}PartNumber" type="button" class="kiosk-label-secondary">Agregar otro NP de {{ ucfirst($type) }}</button>
+                    </div>
+                    <div id="{{ $type }}PartNumbers" class="mt-2 space-y-3">
+                        @foreach($items as $index => $item)
+                            @include('kiosk.label-requests.part-row', ['rowIndex' => $index, 'values' => $item])
+                        @endforeach
+                    </div>
+                    <p id="{{ $type }}ItemsHint" class="mt-2 text-sm text-slate-600">{{ $type === 'serial' ? 'Un NP Serial puede tener distintos Ratings de control.' : 'Usa una fila por NP de Rating.' }}</p>
+                </div>
+                <template id="{{ $type }}PartNumberTemplate">
+                    @include('kiosk.label-requests.part-row', ['rowIndex' => null, 'values' => []])
+                </template>
+            @endforeach
+
+            <div id="innerFields" @class(['kiosk-label-group', 'hidden' => !old('include_inner')])>
+                <h3 class="font-bold text-slate-900">Inner</h3>
+                <p class="mt-1 text-sm text-slate-600">PO del Job: <span id="innerPoInfo">Pendiente</span></p>
+                <input type="hidden" id="innerCatalogId" name="inner_catalog_mapping_id" value="{{ old('inner_catalog_mapping_id') }}" />
+                <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                    <label class="kiosk-label-caption">Número de parte (NP)
+                        <input id="innerPartNumber" type="text" name="inner_part_number" value="{{ old('inner_part_number') }}" maxlength="80" autocomplete="off" spellcheck="false" class="kiosk-label-field" />
+                    </label>
+                    <label class="kiosk-label-caption">Modelo (opcional)
+                        <input id="innerModel" type="text" name="inner_model" value="{{ old('inner_model') }}" maxlength="80" class="mapped-model-input kiosk-label-field" />
+                    </label>
+                </div>
+            </div>
+
+            <div id="shippingFields" @class(['kiosk-label-group', 'hidden' => !old('include_shipping')])>
+                <h3 class="font-bold text-slate-900">Shipping</h3>
+                <p class="mt-1 text-sm text-slate-600">PO del Job: <span id="shippingPoInfo">Pendiente</span></p>
+                <input type="hidden" id="shippingCatalogId" name="shipping_catalog_mapping_id" value="{{ old('shipping_catalog_mapping_id') }}" />
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <label class="kiosk-label-caption">Número de parte (NP)
+                        <input id="shippingPartNumber" type="text" name="shipping_part_number" value="{{ old('shipping_part_number') }}" maxlength="80" autocomplete="off" spellcheck="false" class="kiosk-label-field" />
+                    </label>
+                    <label class="kiosk-label-caption">Modelo (opcional)
+                        <input id="shippingModel" type="text" name="shipping_model" value="{{ old('shipping_model') }}" maxlength="80" class="mapped-model-input kiosk-label-field" />
+                    </label>
                     <div>
-                        <div class="text-base font-semibold text-slate-900">Identifica la operación</div>
-                        <div class="mt-1 text-sm text-slate-500">Confirma los datos prellenados y completa quién solicita las etiquetas. Label Room autorizará la semana de impresión.</div>
+                        <label for="shippingQuantity" class="kiosk-label-caption">Cantidad de etiquetas Shipping</label>
+                        <input id="shippingQuantity" type="number" name="shipping_quantity" min="1" max="100000" value="{{ old('shipping_quantity') }}" @disabled(!old('include_shipping')) aria-describedby="shippingQuantityHint" class="kiosk-label-field" />
+                        <p id="shippingQuantityHint" class="mt-1 text-sm text-slate-600">Independiente de la cantidad general.</p>
                     </div>
                 </div>
+            </div>
+        </section>
 
-                <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-2 xl:grid-cols-3">
-                    <div>
-                        <label for="requestDate" class="text-sm font-semibold text-slate-700">Fecha <span class="text-red-600" aria-hidden="true">*</span></label>
-                        <input id="requestDate" type="date" name="request_date" value="{{ old('request_date', $defaultDate) }}" max="{{ $defaultDate }}" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                        <p class="mt-2 text-xs text-slate-500">No puede ser posterior al día de hoy.</p>
-                    </div>
-
-                    <div>
-                        <label for="leaderName" class="text-sm font-semibold text-slate-700">Líder <span class="text-red-600" aria-hidden="true">*</span></label>
-                        <input id="leaderName" type="text" name="leader_name" value="{{ old('leader_name') }}" minlength="3" maxlength="120" placeholder="Nombre y apellido" autocomplete="name" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                        <p class="mt-2 text-xs text-slate-500">Escribe el nombre de la persona responsable.</p>
-                    </div>
-
-                    <div>
-                        <label for="lineTypeFilter" class="text-sm font-semibold text-slate-700">Tipo de línea <span class="font-normal text-slate-400">(filtro)</span></label>
-                        <select id="lineTypeFilter" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600">
-                            <option value="">Todos los tipos</option>
-                            @foreach($lineTypes as $lineType)
-                                <option value="{{ $lineType }}">{{ $lineType }}</option>
-                            @endforeach
-                        </select>
-                        <p id="lineTypeHint" class="mt-2 text-xs text-slate-500">Filtra las líneas activas por tipo.</p>
-                    </div>
-
-                    <div>
-                        <label for="lineSelect" class="text-sm font-semibold text-slate-700">Línea <span class="text-red-600" aria-hidden="true">*</span></label>
-                        <select id="lineSelect" name="line_id" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600">
-                            <option value="">Selecciona una línea</option>
-                            @foreach($lines as $line)
-                                <option value="{{ $line->id }}"
-                                        data-line-type="{{ $line->line_type }}"
-                                        @selected((string) old('line_id', $kioskUser->production_line_id) === (string) $line->id)>
-                                    {{ $line->code }} · {{ $line->line_type }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="shiftSelect" class="text-sm font-semibold text-slate-700">Turno <span class="text-red-600" aria-hidden="true">*</span></label>
-                        <select id="shiftSelect" name="shift_id" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600">
-                            <option value="">Selecciona un turno</option>
-                            @foreach($shifts as $shift)
-                                <option value="{{ $shift->id }}" @selected((string) old('shift_id', $kioskUser->shift_id) === (string) $shift->id)>
-                                    {{ $shift->code }} · {{ $shift->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-            </section>
-
-            <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div class="flex items-start gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-sm font-bold text-white">2</span>
-                    <div>
-                        <div class="text-base font-semibold text-slate-900">Valida el Job y define sus etiquetas</div>
-                        <div class="mt-1 text-sm text-slate-500">Captura primero el Job; después selecciona los tipos y completa únicamente sus datos.</div>
-                    </div>
-                </div>
-
-                <div class="space-y-6 p-5">
-                    <div class="border-t border-slate-200 pt-5">
-                        <div class="text-sm font-semibold text-slate-800">B. Valida el Job y define las cantidades</div>
-                        <p class="mt-1 text-sm text-slate-500">Escribe el Job completo y espera a ver <strong class="text-emerald-700">Job válido</strong> antes de capturar la información de cada etiqueta.</p>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        <div>
-                            <label for="jobNumber" class="text-sm font-semibold text-slate-700">Job de Empaque <span class="text-red-600" aria-hidden="true">*</span></label>
-                            <input id="jobNumber" type="text" name="job_number" value="{{ old('job_number') }}" maxlength="40" pattern="^[0-9A-Za-z\-]+$" placeholder="Ej: 393383" autocomplete="off" spellcheck="false" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 uppercase focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <p id="jobHint" class="mt-2 text-xs text-slate-500">Pendiente de validar en Oracle.</p>
-                        </div>
-
-                        <div>
-                            <label for="assemblyInfo" class="flex items-center justify-between gap-2 text-sm font-semibold text-slate-700">Assembly del Job <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">Automático</span></label>
-                            <input id="assemblyInfo" type="text" value="" placeholder="Se mostrará después de validar" readonly class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-slate-700" />
-                        </div>
-
-                        <div>
-                            <label for="modelInput" class="text-sm font-semibold text-slate-700">Modelo general <span class="font-normal text-slate-400">(opcional)</span></label>
-                            <input id="modelInput" type="text" name="model" value="{{ old('model') }}" maxlength="80" placeholder="Valida el Job para consultar el modelo" class="mapped-model-input mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <p id="modelMappingHint" class="mt-2 text-xs text-slate-500">Se consultará en Master Model Mapping.</p>
-                        </div>
-
-                        <div>
-                            <label for="poNumber" class="text-sm font-semibold text-slate-700">PO <span class="font-normal text-slate-400">(Oracle)</span></label>
-                            <input id="poNumber" type="text" name="po_number" value="{{ old('po_number') }}" maxlength="80" pattern="[A-Za-z0-9\-\/_\s]+" placeholder="Autollenado desde Oracle" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                        </div>
-
-                        <div>
-                            <label for="destination" class="text-sm font-semibold text-slate-700">Destino <span class="font-normal text-slate-400">(Oracle)</span></label>
-                            <input id="destination" type="text" name="destination" value="{{ old('destination') }}" maxlength="80" pattern="[A-Za-z0-9\-\/_\s]+" placeholder="Autollenado desde Oracle" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                        </div>
-
-                        <div>
-                            <label for="quantityRequested" class="text-sm font-semibold text-slate-700">Cantidad general <span class="text-red-600" aria-hidden="true">*</span></label>
-                            <input id="quantityRequested" type="number" name="quantity_requested" min="1" max="100000" value="{{ old('quantity_requested') }}" placeholder="Ej: 250" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <p id="quantityHint" class="mt-2 text-xs text-slate-500">Primero valida el Job para conocer la disponibilidad.</p>
-                            <p class="mt-1 text-xs text-slate-500">Se usa para Serial, Rating e Inner. Shipping conserva su propia cantidad.</p>
-                        </div>
-
-                    </div>
-
-                    <div id="jobCapacitySummary" class="hidden grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-3">
-                        <div><span class="block text-xs uppercase text-slate-500">Job Qty</span><strong id="jobQtyValue">—</strong></div>
-                        <div><span class="block text-xs uppercase text-slate-500">Ya solicitado</span><strong id="reservedQuantityValue">—</strong></div>
-                        <div><span class="block text-xs uppercase text-slate-500">Disponible</span><strong id="availableQuantityValue" class="text-emerald-700">—</strong></div>
-                    </div>
-
-                    <div class="border-t border-slate-200 pt-5">
-                        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                            <label class="text-sm font-semibold text-slate-800">A. Selecciona los tipos requeridos <span class="text-red-600" aria-hidden="true">*</span></label>
-                            <span class="text-xs font-medium text-slate-500">Puedes elegir más de uno</span>
-                        </div>
-                        <p class="mt-1 text-sm text-slate-500">No selecciones un tipo si producción no necesita esa etiqueta.</p>
-
-                        <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                            @foreach($labelTypes as $type)
-                                <label data-label-type-card class="relative flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-4 transition hover:border-red-300 hover:bg-red-50/40">
-                                    <input id="{{ $type['id'] }}" type="checkbox" name="{{ $type['name'] }}" value="1" @checked(old($type['name'])) class="mt-0.5 h-6 w-6 rounded border-slate-300 text-red-600 focus:ring-red-600" />
-                                    <span class="min-w-0 pr-16">
-                                        <span class="block font-medium text-slate-900">{{ $type['label'] }}</span>
-                                        <span class="mt-1 block text-sm text-slate-500">{{ $type['description'] }}</span>
-                                    </span>
-                                    <span data-label-type-state class="absolute right-3 top-3 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">Elegir</span>
-                                </label>
-                            @endforeach
-                        </div>
-                        <p id="typeHint" class="mt-2 text-xs text-slate-500">Selecciona al menos un tipo.</p>
-                    </div>
-
-                    <div class="border-t border-slate-200 pt-5">
-                        <div class="text-sm font-semibold text-slate-800">C. Completa las etiquetas desde el catálogo</div>
-                        <p class="mt-1 text-sm text-slate-500">Usaremos el modelo encontrado para completar los campos; si no existe un mapeo, podrás capturarlo manualmente.</p>
-                    </div>
-
-                    <div id="serialFields" class="space-y-3 rounded-2xl border border-red-100 bg-red-50/40 p-4">
-                        <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                            <div>
-                                <div class="text-sm font-semibold text-slate-800">Serial <span class="text-red-600" aria-hidden="true">*</span></div>
-                                <p class="mt-1 text-xs text-slate-500">Agrega una fila por cada Serial y Rating de control del producto.</p>
-                            </div>
-                            <button id="addSerialPartNumber" type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:bg-red-50">
-                                + Agregar Serial
-                            </button>
-                        </div>
-
-                        <div id="serialPartNumbers" class="space-y-2">
-                            @foreach($serialItems as $index => $serialItem)
-                                <div class="serial-part-number-row grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                                    <input type="hidden" class="catalog-id" value="{{ $serialItem['catalog_mapping_id'] ?? '' }}" />
-                                    <input type="text" name="serial_items[{{ $index }}][part_number]" value="{{ $serialItem['part_number'] }}" maxlength="80" placeholder="NP de Serial" autocomplete="off" spellcheck="false" class="serial-part-number-input min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                                    <input type="text" name="serial_items[{{ $index }}][model]" value="{{ $serialItem['model'] }}" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input part-model-input min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                                    <button type="button" class="remove-serial-part-number inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700">Quitar</button>
-                                </div>
-                            @endforeach
-                        </div>
-                        <p id="serialItemsHint" class="text-xs text-slate-500">El mismo NP Serial puede usarse con distintos Ratings de control.</p>
-                    </div>
-
-                    <template id="serialPartNumberTemplate">
-                        <div class="serial-part-number-row grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                            <input type="text" maxlength="80" placeholder="NP de Serial" autocomplete="off" spellcheck="false" class="serial-part-number-input min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <input type="text" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input part-model-input min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <button type="button" class="remove-serial-part-number inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700">Quitar</button>
-                        </div>
-                    </template>
-
-                    <div id="ratingFields" class="space-y-3 rounded-2xl border border-violet-100 bg-violet-50/40 p-4">
-                        <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                            <div>
-                                <div class="text-sm font-semibold text-slate-800">Rating <span class="text-red-600" aria-hidden="true">*</span></div>
-                                <p class="mt-1 text-xs text-slate-500">Selecciona el NP de Rating del catálogo; si hay varios, agrega una fila por cada NP requerido.</p>
-                            </div>
-                            <button id="addRatingPartNumber" type="button" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:bg-red-50">
-                                + Agregar rating
-                            </button>
-                        </div>
-
-                        <div id="ratingPartNumbers" class="space-y-2">
-                            @foreach($ratingItems as $index => $ratingItem)
-                                <div class="rating-part-number-row grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                                    <input type="hidden" class="catalog-id" value="{{ $ratingItem['catalog_mapping_id'] ?? '' }}" />
-                                    <input type="text" name="rating_items[{{ $index }}][part_number]" value="{{ $ratingItem['part_number'] }}" maxlength="80" placeholder="NP de Rating" autocomplete="off" spellcheck="false" class="rating-part-number-input min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                                    <input type="text" name="rating_items[{{ $index }}][model]" value="{{ $ratingItem['model'] }}" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input part-model-input min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                                    <button type="button" class="remove-rating-part-number inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700">Quitar</button>
-                                </div>
-                            @endforeach
-                        </div>
-                        <p id="ratingItemsHint" class="text-xs text-slate-500">No repitas el mismo NP Rating.</p>
-                    </div>
-
-                    <template id="ratingPartNumberTemplate">
-                        <div class="rating-part-number-row grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                            <input type="text" maxlength="80" placeholder="NP de Rating" autocomplete="off" spellcheck="false" class="rating-part-number-input min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <input type="text" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input part-model-input min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <button type="button" class="remove-rating-part-number inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700">Quitar</button>
-                        </div>
-                    </template>
-
-                    <div id="innerFields" class="rounded-2xl border border-sky-100 bg-sky-50/50 p-4">
-                        <div class="text-sm font-semibold text-slate-800">Inner <span class="text-red-600" aria-hidden="true">*</span></div>
-                        <p class="mt-1 text-xs text-slate-500">Captura el NP; el modelo es opcional y puede completarse al validar el Job.</p>
-                        <p class="mt-1 text-xs font-semibold text-sky-800">PO de la Job (informativa): <span id="innerPoInfo">Pendiente de validar el Job</span></p>
-                        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <input type="hidden" id="innerCatalogId" name="inner_catalog_mapping_id" value="{{ old('inner_catalog_mapping_id') }}" />
-                            <input id="innerPartNumber" type="text" name="inner_part_number" value="{{ old('inner_part_number') }}" maxlength="80" placeholder="NP de Inner" autocomplete="off" spellcheck="false" class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                            <input id="innerModel" type="text" name="inner_model" value="{{ old('inner_model') }}" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600" />
-                        </div>
-                    </div>
-
-                    <div id="shippingFields" class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                        <div class="text-sm font-semibold text-slate-800">Shipping <span class="text-red-600" aria-hidden="true">*</span></div>
-                        <p class="mt-1 text-xs text-slate-500">Captura el NP y la cantidad de etiquetas Shipping que necesita producción.</p>
-                        <p class="mt-1 text-xs font-semibold text-amber-800">PO de la Job (informativa): <span id="shippingPoInfo">Pendiente de validar el Job</span></p>
-                        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                            <div>
-                                <label for="shippingPartNumber" class="text-sm font-semibold text-slate-700">NP de Shipping <span class="text-red-600" aria-hidden="true">*</span></label>
-                                <input type="hidden" id="shippingCatalogId" name="shipping_catalog_mapping_id" value="{{ old('shipping_catalog_mapping_id') }}" />
-                            <input id="shippingPartNumber" type="text" name="shipping_part_number" value="{{ old('shipping_part_number') }}" maxlength="80" placeholder="NP de Shipping" autocomplete="off" spellcheck="false" class="mt-1 w-full rounded-xl border border-amber-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-600" />
-                            </div>
-                            <div>
-                                <label for="shippingModel" class="text-sm font-semibold text-slate-700">Modelo <span class="font-normal text-slate-400">(opcional)</span></label>
-                                <input id="shippingModel" type="text" name="shipping_model" value="{{ old('shipping_model') }}" maxlength="80" placeholder="Modelo (opcional)" class="mapped-model-input mt-1 w-full rounded-xl border border-amber-300 bg-white px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-600" />
-                            </div>
-                            <div>
-                                <label for="shippingQuantity" class="text-sm font-semibold text-slate-700">Cantidad Shipping <span class="text-red-600" aria-hidden="true">*</span></label>
-                                <input id="shippingQuantity" type="number" name="shipping_quantity" min="1" max="100000" value="{{ old('shipping_quantity') }}" placeholder="Ej: 10" @disabled(!old('include_shipping')) aria-describedby="shippingQuantityHint" class="mt-1 w-full rounded-xl border border-amber-300 bg-white px-3 py-2.5 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-600" />
-                                <p id="shippingQuantityHint" class="mt-1 text-xs text-slate-500">Independiente de la cantidad general; aplica únicamente a Shipping.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </section>
-
-            <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div class="flex items-start gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white">3</span>
-                    <div>
-                        <div class="text-base font-semibold text-slate-900">Confirma y envía</div>
-                        <div class="mt-1 text-sm text-slate-500">Agrega notas solo si Label Room necesita información adicional.</div>
-                    </div>
-                </div>
-
-                <div class="space-y-4 p-5">
-                    <div>
-                        <label for="notesInput" class="text-sm font-semibold text-slate-700">Notas <span class="font-normal text-slate-400">(opcional)</span></label>
-                        <textarea id="notesInput" name="notes" rows="3" maxlength="1000" placeholder="Ejemplo: prioridad, aclaración del NP o indicación para Label Room" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-600">{{ old('notes') }}</textarea>
-                    </div>
-
-                    <div class="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 md:flex-row md:items-center md:justify-between">
-                        <div class="flex items-start gap-3">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true">✓</span>
-                            <div>
-                                <div class="font-semibold text-emerald-950">Habrá una última revisión antes de guardar</div>
-                                <p class="mt-1 text-sm text-emerald-800">El botón mostrará todos los datos capturados. La requisición solo se creará cuando confirmes.</p>
-                            </div>
-                        </div>
-                        <button type="submit" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-red-600 px-6 py-3 font-semibold text-white shadow-sm transition hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2">
-                            Revisar datos antes de enviar
-                        </button>
-                    </div>
-                </div>
-            </section>
-        </form>
-
-    </div>
+        <div class="kiosk-label-panel">
+            <label for="notesInput" class="kiosk-label-caption">Notas para Label Room (opcional)</label>
+            <textarea id="notesInput" name="notes" rows="2" maxlength="1000" class="kiosk-label-field">{{ old('notes') }}</textarea>
+            <div class="mt-4 flex justify-end">
+                <button type="submit" class="min-h-12 w-full rounded-xl bg-red-600 px-6 py-3 font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:w-auto">Revisar requisición</button>
+            </div>
+        </div>
+    </form>
 </div>
 @endsection
 

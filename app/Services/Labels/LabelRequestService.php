@@ -235,6 +235,9 @@ class LabelRequestService
                 }
             }
             $market = $this->labelCatalog->market($folioSnapshots, 'lpk_label_groups');
+            if (! $source) {
+                $this->validateLpkSerialQuantities($labelGroups);
+            }
             if ($folioSnapshots->isEmpty()) {
                 $otherSnapshots = $labelGroups->concat($shippingGroups)->flatMap(fn ($group) => array_column($group['items'], 'catalog_snapshot'));
                 if ($otherSnapshots->pluck('market')->filter()->unique()->count() === 1) {
@@ -516,6 +519,42 @@ class LabelRequestService
         $fallback = strtoupper(trim((string) $oracleValue));
 
         return $fallback !== '' ? $fallback : null;
+    }
+
+    private function validateLpkSerialQuantities(Collection $groups): void
+    {
+        $ratings = [];
+        foreach ($groups->where('label_type', LabelRequestLpkLabelGroup::TYPE_RATING) as $group) {
+            foreach ($group['items'] as $item) {
+                $ratings[$item['job_number']][$item['model'] ?? ''][$group['part_number']] = (int) $item['quantity'];
+            }
+        }
+
+        $paired = [];
+        foreach ($groups->where('label_type', LabelRequestLpkLabelGroup::TYPE_SERIAL) as $groupIndex => $group) {
+            foreach ($group['items'] as $index => $item) {
+                $job = $item['job_number'];
+                $model = $item['model'] ?? '';
+                $candidates = $ratings[$job][$model] ?? [];
+                $control = $item['catalog_snapshot']['rating_part_number'] ?? null;
+                $path = "lpk_label_groups.{$groupIndex}.items.{$index}.quantity";
+                if ($control === null && count($candidates) > 1) {
+                    throw ValidationException::withMessages([$path => "Hay varios Ratings para el Job {$job} y modelo {$model}. Identifica el Rating de este Serial en el catálogo o solicita cada pareja por separado."]);
+                }
+                $control ??= array_key_first($candidates);
+                if ($control === null || ! isset($candidates[$control])) {
+                    $rating = $control === null ? 'Rating' : "Rating {$control}";
+                    throw ValidationException::withMessages([$path => "El Serial {$group['part_number']} del Job {$job} requiere {$rating} para el mismo Job y modelo."]);
+                }
+                if (isset($paired[$job][$model][$control])) {
+                    throw ValidationException::withMessages([$path => "El Rating {$control} del Job {$job} ya está ligado a otro Serial del mismo modelo."]);
+                }
+                if ((int) $item['quantity'] !== $candidates[$control]) {
+                    throw ValidationException::withMessages([$path => "Serial y Rating {$control} deben tener la misma cantidad para el Job {$job}."]);
+                }
+                $paired[$job][$model][$control] = true;
+            }
+        }
     }
 
     private function prepareLpkShippingGroups(Collection $groups, Collection $jobs): Collection

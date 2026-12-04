@@ -11,8 +11,70 @@
 }
 
 @layer components {
+    .kiosk-label-panel {
+        @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5;
+    }
+    .kiosk-label-heading {
+        @apply text-lg font-bold text-slate-900;
+    }
+    .kiosk-label-caption {
+        @apply block min-w-0 text-sm font-semibold text-slate-700;
+    }
+    .kiosk-label-field {
+        @apply mt-1 block min-w-0 w-full scroll-mt-24 rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 [&[readonly]]:bg-slate-100 focus-visible:outline-2 focus-visible:outline-red-600;
+    }
+    .kiosk-label-group {
+        @apply rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4;
+    }
+    .kiosk-label-primary {
+        @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600;
+    }
+    .kiosk-label-secondary {
+        @apply min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-red-600;
+    }
+
     .label-review-field {
         @apply mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-blue-600 focus:outline-2 focus:outline-blue-600;
+    }
+
+    .folio-primary {
+        @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800;
+    }
+
+    .folio-secondary {
+        @apply min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50;
+    }
+
+    .folio-link {
+        @apply text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-900;
+    }
+
+    .folio-tab {
+        @apply inline-flex min-h-12 items-center border-b-2 border-transparent text-sm font-semibold text-slate-600 hover:text-blue-800 aria-[current=page]:border-blue-700 aria-[current=page]:text-blue-800;
+    }
+
+    .folio-rating-option {
+        @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg border border-slate-300 px-3 font-mono text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 aria-selected:border-blue-700 aria-selected:bg-blue-700 aria-selected:text-white;
+    }
+
+    .folio-scroll-button {
+        @apply size-11 shrink-0 rounded-lg border border-slate-300 text-xl text-slate-700 hover:bg-slate-50 disabled:opacity-40;
+    }
+
+    .folio-period-grid {
+        @apply grid-cols-2 md:grid-cols-[1.6fr_1.5fr_1fr_1fr];
+    }
+
+    .folio-range-grid {
+        @apply grid-cols-2 md:grid-cols-[1fr_1.5fr_1.4fr_1.3fr_1fr_1fr];
+    }
+
+    .folio-column-head {
+        @apply hidden gap-3 bg-slate-50 px-6 py-2.5 text-xs font-semibold text-slate-600 md:grid;
+    }
+
+    .folio-mobile-label {
+        @apply block text-xs text-slate-600 md:sr-only;
     }
 }
 

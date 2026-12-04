@@ -5,9 +5,15 @@ namespace App\Services\Labels;
 use App\Models\LabelRequest;
 use App\Models\LabelWorkTask;
 use App\Models\ProductionLine;
+use App\Models\RatingAssemblyMapping;
+use App\Models\SerialPeriod;
+use App\Models\SerialRange;
 use App\Models\Shift;
 use App\Models\User;
 use App\Support\SerialPeriods;
+use App\Support\SerialStandards;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +25,12 @@ class LabelRequestReadService
         'all' => 'Todas',
     ];
 
-    public function __construct(private readonly LabelRoomAdministrationService $administration) {}
+    private const RANGE_STATUS_LABELS = ['reserved' => 'Reservado', 'completed' => 'Terminado', 'cancelled' => 'Cancelado'];
+
+    public function __construct(
+        private readonly LabelRoomAdministrationService $administration,
+        private readonly LabelFolioService $folios,
+    ) {}
 
     public function paginateForIndex(array $filters, int $perPage = 15): array
     {
@@ -157,6 +168,156 @@ class LabelRequestReadService
             'lpkProductionJobs' => $hasGroupedLpkDetails
                 ? $labelRequest->lpkLabelGroups->flatMap->items->pluck('job_number')->unique()->values()
                 : collect(),
+        ];
+    }
+
+    public function buildPeriodControlData(array $filters, bool $history): array
+    {
+        $fields = $this->periodFields($filters);
+        $query = SerialPeriod::query()->where('year', $fields['selection']['year'])
+            ->when($filters['serial_standard'] ?? null, fn ($q, $market) => $q->where('serial_standard', $market))
+            ->when($filters['period_number'] ?? null, fn ($q, $number) => $q->where('period_number', $number))
+            ->when($filters['search'] ?? null, fn ($q, $term) => $q->where('label_part_number', 'like', "%{$term}%"));
+        $results = $history
+            ? SerialRange::with(['period', 'labelRequest', 'tasks.assignee', 'tasks.printedShift'])
+                ->whereIn('serial_week_id', $query->select('id'))->orderByDesc('id')
+                ->paginate(30, ['*'], 'ranges_page')->appends([...$filters, 'tab' => 'history'])
+                ->through($this->rangeRow(...))
+            : $this->paginatePeriodsByRating($query)->appends($filters);
+
+        return [
+            ...$fields,
+            'tab' => $history ? 'history' : 'periods',
+            'description' => $history
+                ? 'Consulta los rangos reservados por requisición.'
+                : 'Selecciona un NP Rating para ver sus periodos y el siguiente folio de cada uno.',
+            'registering' => false, 'period' => null, 'results' => $results,
+            'filters' => $filters, 'hasFilters' => collect($filters)->contains(fn ($value) => filled($value)),
+        ];
+    }
+
+    public function buildPeriodRegistrationData(?array $identity, array $previous): array
+    {
+        $data = [
+            'tab' => 'register', 'registering' => true, 'filters' => [],
+            'description' => 'Usa el periodo al que pertenece el último folio en Excel o en el registro físico.',
+        ];
+        $catalog = RatingAssemblyMapping::query()->active()->whereNotNull('rating_part_number')
+            ->where('rating_part_number', '!=', '')->select('rating_part_number', 'market')->distinct();
+
+        if ($identity === null) {
+            return [
+                ...$data, ...$this->periodFields($previous), 'period' => null,
+                'ratingOptions' => $catalog->orderBy('rating_part_number')->orderBy('market')->get()
+                    ->groupBy('rating_part_number')->map(fn ($mappings) => [
+                        'label' => $mappings->pluck('market')->implode(', '),
+                        'market' => $mappings->count() === 1 ? $mappings->first()->market : null,
+                    ])->all(),
+            ];
+        }
+
+        $identity['label_part_number'] = strtoupper(trim($identity['label_part_number']));
+        $period = SerialPeriod::firstOrNew([...$identity, 'period_type' => SerialPeriods::forMarket($identity['serial_standard'])]);
+        $minimum = $this->folios->minimumVerifiedFolio($period);
+        $markets = $catalog->where('rating_part_number', $period->label_part_number)->orderBy('market')->pluck('market');
+        $warning = null;
+        if (! $markets->contains($period->serial_standard)) {
+            $warning = $markets->isEmpty() ? 'Este NP no aparece en el catálogo activo.' : 'El catálogo activo relaciona este NP con '.$markets->implode(', ').'.';
+        }
+
+        return [
+            ...$data,
+            'period' => [
+                'identity' => $period->only('label_part_number', 'serial_standard', 'year', 'period_number'),
+                'label' => $period->period_label, 'exists' => $period->exists,
+                'next' => $minimum < LabelFolioService::MAX_FOLIO ? number_format($minimum + 1) : 'Agotado',
+            ],
+            'minimum' => $minimum, 'maximumVerified' => LabelFolioService::MAX_FOLIO - 1,
+            'catalogWarning' => $warning, 'currentWeek' => now(config('app.display_timezone'))->isoWeek(),
+        ];
+    }
+
+    private function periodFields(array $values): array
+    {
+        $market = $values['serial_standard'] ?? '';
+        $number = $values['period_number'] ?? null;
+
+        return [
+            'markets' => SerialStandards::all(),
+            'months' => collect(SerialPeriods::monthLetters())->map(fn ($letter, $number) => $letter.' · '.SerialPeriods::describe(SerialPeriods::MONTH, $number))->all(),
+            'selection' => [
+                'year' => $values['year'] ?? now(config('app.display_timezone'))->year,
+                'serial_standard' => $market, 'period_number' => $number,
+                'month_number' => is_string($market) && SerialStandards::isInternational($market) ? $number : null,
+            ],
+        ];
+    }
+
+    private function paginatePeriodsByRating(Builder $query): LengthAwarePaginator
+    {
+        $rating = 'UPPER(TRIM(label_part_number))';
+        $page = (clone $query)->toBase()->selectRaw("$rating as rating")
+            ->groupBy('rating')->orderBy('rating')->paginate(20, ['*'], 'periods_page');
+
+        $groups = $query->whereIn(DB::raw($rating), $page->pluck('rating'))->withRecordedFolios()->selectRaw("$rating as rating")
+            ->orderBy('rating')->orderBy('serial_standard')->orderByDesc('period_number')->orderByDesc('week')->orderBy('id')
+            ->get()->groupBy('rating')->map(fn (Collection $periods, $rating) => [
+                'panel_id' => 'rating-'.bin2hex((string) $rating),
+                'count_label' => $periods->count().($periods->count() === 1 ? ' periodo' : ' periodos'),
+                'periods' => $periods->map($this->periodRow(...))->all(),
+            ]);
+
+        return $page->setCollection($groups);
+    }
+
+    private function periodRow(SerialPeriod $period): array
+    {
+        $last = $period->last_recorded_folio;
+
+        return [
+            'market' => $period->serial_standard ?? 'Histórico sin mercado',
+            'label' => $period->period_label,
+            'week' => $period->week,
+            'year' => $period->year,
+            'notes' => $period->opening_notes ?: 'Sin referencia registrada.',
+            'last' => number_format($last),
+            'next' => $last < LabelFolioService::MAX_FOLIO ? number_format($last + 1) : 'Agotado',
+        ];
+    }
+
+    private function rangeRow(SerialRange $range): array
+    {
+        $request = $range->labelRequest;
+        $period = $range->period;
+        $control = $range->tasks->first();
+        $tasks = ['Serial' => [], 'Rating' => []];
+        foreach ($range->tasks->where('label_request_id', $range->label_request_id) as $task) {
+            if (! in_array($task->label_type, ['serial', 'rating'], true)) {
+                continue;
+            }
+            $tasks[ucfirst($task->label_type)][] = [
+                'operator' => $task->printed_by_name ?? ($task->assignee ? 'Asignada a '.$task->assignee->name : 'Sin asignar'),
+                'shift' => $task->printedShift?->code, 'date' => $task->work_date?->format('d/m/Y'),
+            ];
+        }
+
+        return [
+            'id' => $range->id,
+            'request_id' => $range->label_request_id,
+            'rating' => $period->label_part_number,
+            'market' => $period->serial_standard ?? 'Histórico',
+            'period' => $period->period_label.' · '.$period->year,
+            'start' => number_format($range->range_start),
+            'end' => number_format($range->range_end),
+            'status' => $range->status,
+            'status_label' => self::RANGE_STATUS_LABELS[$range->status] ?? $range->status,
+            'model' => $range->model ?? $request->model ?? '—',
+            'job' => $range->job_number ?? $request->job_number ?? '—',
+            'request_date' => $request->request_date->format('d/m/Y'),
+            'evidence' => $range->evidence_folio ?? '—',
+            'week' => $control?->control_week ?? $request->control_week ?? '—',
+            'year' => $control?->control_year ?? $request->control_year ?? '—',
+            'tasks' => $tasks,
         ];
     }
 
