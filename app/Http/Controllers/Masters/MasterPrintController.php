@@ -90,7 +90,7 @@ class MasterPrintController extends Controller
         return redirect()->route('master_print_batches.print', $batch);
     }
 
-    public function print(MasterPrintBatch $batch): RedirectResponse|View
+    public function print(Request $request, MasterPrintBatch $batch): RedirectResponse|View
     {
         $batch->loadMissing('masterRequest');
 
@@ -100,7 +100,13 @@ class MasterPrintController extends Controller
                 ->with('error', 'No se puede abrir la impresión: la requisición está cancelada.');
         }
 
-        return $this->service->renderPrintable($batch);
+        $view = $this->service->renderPrintable($batch);
+
+        if ($request->boolean('from_master_actions')) {
+            $view->with('returnUrl', route('master_action_requests.index'));
+        }
+
+        return $view;
     }
 
     public function confirm(Request $request, MasterPrintBatch $batch): JsonResponse

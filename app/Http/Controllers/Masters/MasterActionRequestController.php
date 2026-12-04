@@ -30,7 +30,14 @@ class MasterActionRequestController extends Controller
 
         $actions = MasterActionRequest::query()
             ->with('masterRequest')
-            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($status === MasterActionRequest::STATUS_PENDING, fn ($query) => $query->where(function ($query) {
+                $query->where('status', MasterActionRequest::STATUS_PENDING)
+                    ->orWhere(fn ($query) => $query->where('action_type', MasterActionRequest::TYPE_REPRINT)
+                        ->where('status', MasterActionRequest::STATUS_APPROVED)
+                        ->whereHas('resultingPrintBatch', fn ($batch) => $batch->pending()));
+            }))
+            ->when($status !== 'all' && $status !== MasterActionRequest::STATUS_PENDING, fn ($query) => $query->where('status', $status))
+            ->with('resultingPrintBatch')
             ->latest('created_at')
             ->latest('id')
             ->paginate(15)
@@ -54,27 +61,27 @@ class MasterActionRequestController extends Controller
 
     public function approve(Request $request, MasterActionRequest $master_action_request): RedirectResponse
     {
-        if ($master_action_request->action_type === MasterActionRequest::TYPE_REWORK) {
-            if (! $master_action_request->isPending()) {
-                return redirect()->route('master_action_requests.show', $master_action_request);
-            }
+        abort_unless($master_action_request->action_type === MasterActionRequest::TYPE_REWORK, 404);
+        if (! $master_action_request->isPending()) {
+            return redirect()->route('master_action_requests.show', $master_action_request);
+        }
 
-            if ($master_action_request->proposed_rework === null) {
-                return redirect()->route('master_action_requests.rework.create', $master_action_request);
-            }
+        if ($master_action_request->proposed_rework === null) {
+            return redirect()->route('master_action_requests.rework.create', $master_action_request);
         }
 
         $action = $this->service->approve($master_action_request, $request->user());
 
-        if ($action->action_type === MasterActionRequest::TYPE_REWORK) {
-            return redirect()
-                ->route('master_reworks.show', $action->resulting_master_request_id)
-                ->with('success', "Retrabajo #{$action->id} validado. Revisa los folios antes de imprimir.");
-        }
-
         return redirect()
-            ->route('master_action_requests.show', $action)
-            ->with('success', "Solicitud #{$action->id} confirmada.");
+            ->route('master_reworks.show', $action->resulting_master_request_id)
+            ->with('success', "Retrabajo #{$action->id} validado. Revisa los folios antes de imprimir.");
+    }
+
+    public function printReprint(Request $request, MasterActionRequest $master_action_request): RedirectResponse
+    {
+        $batch = $this->service->startReprint($master_action_request, $request->user());
+
+        return redirect()->route('master_print_batches.print', ['batch' => $batch, 'from_master_actions' => 1]);
     }
 
     public function createRework(MasterActionRequest $master_action_request): View
@@ -119,6 +126,7 @@ class MasterActionRequestController extends Controller
         Request $request,
         MasterActionRequest $master_action_request,
     ): RedirectResponse {
+        abort_unless($master_action_request->action_type === MasterActionRequest::TYPE_REWORK, 404);
         $notes = $request->input('review_notes');
         $request->merge([
             'review_notes' => is_scalar($notes) ? trim(strip_tags((string) $notes)) : null,

@@ -43,7 +43,7 @@ class KioskMasterRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabe
             ...$this->jobQrFields($jobAssembly, $jobPackaging, $dimensions),
             $this->field(28, 122, 515, 17, "ORIGEN #{$action->master_request_id} | REG: {$createdAt}", $dimensions),
             $this->field(28, 145, 515, 16, 'SOLICITO: '.$this->displayValue($action->requested_by_name), $dimensions),
-            $this->field(28, 169, 750, 17, 'PENDIENTE DE VALIDACION EN LABEL ROOM', $dimensions),
+            $this->field(28, 169, 750, 17, $isReprint ? 'PENDIENTE DE IMPRESION EN LABEL ROOM' : 'PENDIENTE DE VALIDACION EN LABEL ROOM', $dimensions),
             $this->line(25, 194, 765, 2, $dimensions),
             ...$content,
             ...($isReprint ? [] : [
@@ -88,8 +88,7 @@ class KioskMasterRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabe
             'intro' => $isReprint
                 ? [
                     'REIMPRESION SIN CAMBIOS',
-                    'COPIAS POR FOLIO: '.number_format((int) $action->copies)
-                        .' | TOTAL DE HOJAS SOLICITADAS: '.($action->selectedFolios->count() * (int) $action->copies),
+                    'TOTAL DE HOJAS SOLICITADAS: '.$action->selectedFolios->count(),
                 ]
                 : ['EXISTENTES: '.$action->selectedFolios->count().' | NUEVOS: '.(int) $action->additional_folios_count],
             'rows' => $this->folioRows($action),
@@ -129,7 +128,7 @@ class KioskMasterRequisitionLabelZplBuilder extends AbstractKioskRequisitionLabe
                 'number' => $number,
                 'original' => $this->displayQuantity($folio->qty_for_folio),
                 'requested' => $isReprint
-                    ? (int) $action->copies.' COPIAS'
+                    ? 'UNA HOJA POR FOLIO'
                     : ($proposal === null ? 'POR DEFINIR EN LABEL ROOM' : $this->displayQuantity($this->proposedQuantity($proposal, $number))),
                 'new' => false,
             ];

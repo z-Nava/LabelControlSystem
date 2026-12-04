@@ -22,7 +22,6 @@ class MasterActionRequest extends Model
         'master_request_id',
         'action_type',
         'status',
-        'copies',
         'additional_folios_count',
         'reason',
         'proposed_rework',
@@ -37,7 +36,6 @@ class MasterActionRequest extends Model
     ];
 
     protected $casts = [
-        'copies' => 'integer',
         'additional_folios_count' => 'integer',
         'reviewed_at' => 'datetime',
         'proposed_rework' => 'array',

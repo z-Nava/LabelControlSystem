@@ -32,7 +32,7 @@ class KioskMasterActionRequestController extends Controller
         $kioskUser = $request->attributes->get('kiosk_user');
 
         $actions = MasterActionRequest::query()
-            ->with(['masterRequest', 'selectedFolios'])
+            ->with(['masterRequest', 'selectedFolios', 'resultingPrintBatch'])
             ->where('requested_by_user_id', $kioskUser->id)
             ->latest('id')
             ->paginate(15);
@@ -120,7 +120,7 @@ class KioskMasterActionRequestController extends Controller
             'master_request_id' => ['required', 'integer', 'exists:master_requests,id'],
             'folio_ids' => ['required', 'array', 'min:1'],
             'folio_ids.*' => ['required', 'integer', 'distinct', 'exists:master_request_folios,id'],
-            'copies' => ['required', 'integer', 'min:1', 'max:20'],
+            'copies' => ['prohibited'],
             'additional_folios_count' => ['prohibited'],
             'reason' => ['required', 'string', 'min:10', 'max:500'],
         ]);
@@ -136,7 +136,7 @@ class KioskMasterActionRequestController extends Controller
 
         return redirect()
             ->route('kiosk.dashboard')
-            ->with('success', "Solicitud de {$action->typeLabel()} Master #{$action->id} enviada a Label Room para revisión.")
+            ->with('success', "Solicitud de {$action->typeLabel()} Master #{$action->id} enviada a Label Room para impresión.")
             ->with('kiosk_receipt', [
                 'type' => "Solicitud de {$action->typeLabel()} Master",
                 'request_kind' => 'master_action',
