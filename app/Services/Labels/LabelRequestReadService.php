@@ -108,30 +108,105 @@ class LabelRequestReadService
             ->orderBy('id');
 
         $showActiveBoard = $validated['status'] === 'active';
-        $statuses = $showActiveBoard ? LabelRequest::OPEN_STATUSES : [$validated['status']];
         $columns = [];
-        foreach ($statuses as $status) {
+        $lineGroups = null;
+        if ($showActiveBoard) {
+            [$lineGroups, $totalResults] = $this->paginateActiveLines($query);
+        } else {
+            $status = $validated['status'];
             $columnQuery = clone $query;
             if ($status !== 'all') {
                 $columnQuery->where('status', $status);
             }
 
             $columns[$status] = $columnQuery
-                ->paginate($perPage, ['*'], $showActiveBoard ? $status.'_page' : 'page')
+                ->paginate($perPage, ['*'], 'page')
                 ->withQueryString()
                 ->fragment('requests-'.$status)
                 ->through(fn (LabelRequest $labelRequest): array => $this->buildIndexRow($labelRequest));
+            $totalResults = $columns[$status]->total();
+        }
+
+        $lineRequests = LabelRequest::query()->select('line_id');
+        if ($showActiveBoard) {
+            $lineRequests->whereIn('status', LabelRequest::OPEN_STATUSES);
+        } elseif ($validated['status'] !== 'all') {
+            $lineRequests->where('status', $validated['status']);
         }
 
         return [
             'columns' => $columns,
+            'lineGroups' => $lineGroups,
             'showActiveBoard' => $showActiveBoard,
-            'totalResults' => array_sum(array_map(fn ($column) => $column->total(), $columns)),
+            'totalResults' => $totalResults,
             'filters' => $validated,
             'statusOptions' => self::INDEX_STATUS_OPTIONS,
-            'lines' => ProductionLine::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'code', 'line_type']),
+            'lines' => ProductionLine::query()
+                ->whereIn('id', $lineRequests)
+                ->orderBy('name')->get(['id', 'name', 'code', 'line_type']),
             'shifts' => Shift::query()->orderBy('id')->get(['id', 'name', 'code']),
         ];
+    }
+
+    /** Group all matching active requests before paginating lines and individual status columns. */
+    private function paginateActiveLines(Builder $query): array
+    {
+        $counts = (clone $query)->setEagerLoads([])->reorder()
+            ->whereIn('status', LabelRequest::OPEN_STATUSES)
+            ->select('line_id', 'status')->selectRaw('COUNT(*) as request_count')
+            ->groupBy('line_id', 'status')->get();
+        $lines = ProductionLine::query()->whereIn('id', $counts->pluck('line_id')->filter()->unique())
+            ->get(['id', 'code', 'name', 'line_type'])->keyBy('id');
+        $groups = $counts->groupBy(fn ($row) => (string) ($row->line_id ?? 'none'))
+            ->map(function (Collection $rows, string $key) use ($lines): array {
+                $line = $key === 'none' ? null : $lines->get((int) $key);
+                return [
+                    'key' => $key,
+                    'line' => $line,
+                    'counts' => $rows->mapWithKeys(fn ($row) => [$row->status => (int) $row->request_count])->all(),
+                ];
+            })->sortBy(fn ($group) => $group['line']?->code ?? 'ZZZZ')->values();
+
+        $linePage = max(1, LengthAwarePaginator::resolveCurrentPage('lines_page'));
+        $linePage = min($linePage, max(1, (int) ceil($groups->count() / 8)));
+        $visible = $groups->forPage($linePage, 8)->values();
+        $lineGroups = new LengthAwarePaginator($visible, $groups->count(), 8, $linePage, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'lines_page',
+        ]);
+        $lineGroups->withQueryString()->fragment('line-groups');
+
+        $bucketIds = [];
+        $requestIds = collect();
+        foreach ($visible as $group) {
+            foreach (LabelRequest::OPEN_STATUSES as $status) {
+                $key = $group['key'];
+                $total = $group['counts'][$status] ?? 0;
+                $pageName = 'line_'.$key.'_'.$status.'_page';
+                $page = min(max(1, LengthAwarePaginator::resolveCurrentPage($pageName)), max(1, (int) ceil($total / 5)));
+                $bucketQuery = (clone $query)->where('status', $status);
+                $key === 'none' ? $bucketQuery->whereNull('line_id') : $bucketQuery->where('line_id', $key);
+                $ids = $total ? $bucketQuery->forPage($page, 5)->pluck('id') : collect();
+                $bucketIds[$key][$status] = compact('ids', 'total', 'page', 'pageName');
+                $requestIds = $requestIds->concat($ids);
+            }
+        }
+        $requests = $requestIds->isEmpty() ? collect() : (clone $query)->whereIn('id', $requestIds)->get()->keyBy('id');
+        $lineGroups->setCollection($visible->map(function (array $group) use ($bucketIds, $requests): array {
+            $group['columns'] = [];
+            foreach (LabelRequest::OPEN_STATUSES as $status) {
+                $bucket = $bucketIds[$group['key']][$status];
+                $rows = $bucket['ids']->map(fn ($id) => $requests->get($id))->filter()
+                    ->map(fn (LabelRequest $request) => $this->buildIndexRow($request));
+                $paginator = new LengthAwarePaginator($rows, $bucket['total'], 5, $bucket['page'], [
+                    'path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => $bucket['pageName'],
+                ]);
+                $group['columns'][$status] = $paginator->withQueryString()
+                    ->appends('open_line', $group['key'])->fragment('line-'.$group['key']);
+            }
+            return $group;
+        }));
+
+        return [$lineGroups, (int) $counts->sum('request_count')];
     }
 
     /**
