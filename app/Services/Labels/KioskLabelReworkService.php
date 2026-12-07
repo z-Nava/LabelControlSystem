@@ -3,6 +3,7 @@
 namespace App\Services\Labels;
 
 use App\Models\LabelRequest;
+use App\Models\OracleJob;
 use App\Models\User;
 use App\Services\Oracle\OracleJobService;
 use Illuminate\Support\Arr;
@@ -11,12 +12,29 @@ use Illuminate\Validation\ValidationException;
 
 class KioskLabelReworkService
 {
-    public function __construct(private readonly OracleJobService $oracleJobs) {}
+    public function __construct(
+        private readonly OracleJobService $oracleJobs,
+        private readonly LabelRequestService $labelRequests,
+    ) {}
 
     /** Called inside the same transaction as the source lock and kiosk receipt. */
     public function create(LabelRequest $source, array $data, User $actor): LabelRequest
     {
         $rows = $this->selectedRows($source, $data);
+        $jobNumbers = $rows->flatMap(fn ($row) => collect($row['jobs'])->pluck('job_number'))
+            ->map(fn ($number) => strtoupper(trim((string) $number)))->unique()->sort()->values();
+        $jobs = OracleJob::query()->where(function ($query) use ($jobNumbers) {
+            foreach ($jobNumbers as $number) {
+                $query->orWhereRaw('UPPER(TRIM(job_number)) = ?', [$number]);
+            }
+        })->orderBy('job_number')->lockForUpdate()->get()
+            ->keyBy(fn ($job) => strtoupper(trim((string) $job->job_number)));
+        foreach ($jobNumbers as $number) {
+            if (! $jobs->has($number)) {
+                throw ValidationException::withMessages(['selected' => "El Job {$number} ya no existe en Oracle Jobs."]);
+            }
+        }
+        $line = $this->labelRequests->resolveProductionLine($jobs->values(), 'selected');
         $types = $rows->groupBy('task.label_type');
         $shipping = $types->get('shipping', collect());
         if ($source->isLpk() && $shipping->count() > 1) {
@@ -26,7 +44,8 @@ class KioskLabelReworkService
         $job = ($production->first() ?? $rows->first())['jobs'][0];
         $headerJobs = ($shipping->isNotEmpty() ? $shipping : $production)->flatMap(fn ($row) => $row['jobs']);
         $request = LabelRequest::create([
-            ...Arr::only($data, ['request_date', 'line_id', 'shift_id', 'leader_name', 'rework_reason', 'notes']),
+            ...Arr::only($data, ['request_date', 'shift_id', 'leader_name', 'rework_reason', 'notes']),
+            'line_id' => $line->id,
             'folio_mode' => LabelRequest::FOLIO_MODE_LOST_REWORK,
             'request_kind' => $source->request_kind,
             'source_label_request_id' => $source->id,
@@ -39,7 +58,10 @@ class KioskLabelReworkService
             'model' => $job['model'],
             'po_number' => $this->common($headerJobs, 'po_number'),
             'destination' => $this->common($headerJobs, 'destination'),
-            'quantity_requested' => $production->groupBy('jobs.0.job_number')->sum(fn ($items) => $items->max('quantity')),
+            'quantity_requested' => $production->filter(fn ($row) => in_array($row['task']->label_type, ['serial', 'rating'], true))
+                ->groupBy('jobs.0.job_number')->sum(fn ($items) => $items->max('quantity')),
+            'inner_quantity' => $source->isLpk() ? null : ($types->get('inner', collect())->first()['quantity'] ?? null),
+            'inner_quantity_independent' => true,
             'shipping_quantity' => $shipping->first()['quantity'] ?? null,
             'include_serial' => $types->has('serial'),
             'include_rating' => $types->has('rating'),
@@ -70,9 +92,10 @@ class KioskLabelReworkService
             $task = $option->task;
             $detail = $data['details'][$key];
             $quantity = (int) $detail['quantity'];
-            if ($quantity < 1 || $quantity > $option->quantity()) {
+            $maximum = $task->label_type === 'inner' ? min($option->quantity(), LabelRequest::MAX_INNER_QUANTITY) : $option->quantity();
+            if ($quantity < 1 || $quantity > $maximum) {
                 throw ValidationException::withMessages(["details.{$key}.quantity" =>
-                    "La cantidad para {$task->part_number} debe estar entre 1 y {$option->quantity()}."]);
+                    "La cantidad para {$task->part_number} debe estar entre 1 y {$maximum}."]);
             }
             $jobs = $task->jobs ?? [];
             if (! $jobs || array_keys($jobs) !== array_keys($detail['jobs'] ?? [])) {

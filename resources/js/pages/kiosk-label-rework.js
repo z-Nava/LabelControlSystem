@@ -1,8 +1,10 @@
 const form = document.getElementById('reworkForm');
 const choices = Array.from(form.querySelectorAll('[name="selected[]"]:not(:disabled)'));
 const normalize = value => value.trim().toUpperCase();
+let selectionVersion = 0;
 
-function updateSelection() {
+async function updateSelection() {
+    const version = ++selectionVersion;
     const selected = choices.filter(choice => choice.checked);
     for (const choice of choices) {
         const fields = document.getElementById(choice.getAttribute('aria-controls'));
@@ -10,6 +12,45 @@ function updateSelection() {
     }
     document.getElementById('selectionCount').textContent = 'Renglones seleccionados: ' + selected.length;
     choices[0]?.setCustomValidity(selected.length ? '' : 'Selecciona una etiqueta para retrabajar.');
+    const line = document.getElementById('lineSelect');
+    const hint = document.getElementById('oracleLineHint');
+    line.value = '';
+    if (!selected.length) {
+        hint.textContent = 'La línea se obtiene de Oracle Jobs.';
+        return;
+    }
+    choices[0]?.setCustomValidity('Espera a que se validen los Jobs en Oracle.');
+    hint.textContent = 'Consultando líneas de los Jobs…';
+    try {
+        const jobs = [...new Set(selected.flatMap(choice => JSON.parse(choice.dataset.jobs)))];
+        const results = await Promise.all(jobs.map(async job => {
+            const url = new URL(form.dataset.lookupUrl, window.location.origin);
+            url.searchParams.set('job_number', job);
+            const response = await fetch(url, { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error('lookup');
+            return { job, data: await response.json() };
+        }));
+        if (version !== selectionVersion) return;
+        let first = null;
+        for (const { job, data } of results) {
+            const info = data.production_line;
+            if (!data.found || !info?.id) {
+                throw new Error(!data.found ? `El Job ${job} no existe en Oracle Jobs.` : info?.code
+                    ? `La línea ${info.code} del Job ${job} no existe o no está activa en el catálogo.`
+                    : `El Job ${job} no tiene línea en Oracle Jobs.`);
+            }
+            if (first && first.id !== info.id) throw new Error(`El Job ${job} pertenece a ${info.code}; todos los Jobs deben ser de ${first.code}.`);
+            first = info;
+        }
+        line.value = String(first.id);
+        hint.textContent = `Línea ${first.code} obtenida de Oracle Jobs.`;
+        choices[0]?.setCustomValidity('');
+    } catch (error) {
+        if (version !== selectionVersion) return;
+        const message = error.message === 'lookup' ? 'No fue posible consultar Oracle Jobs. Intenta nuevamente.' : error.message;
+        hint.textContent = message;
+        choices[0]?.setCustomValidity(message);
+    }
 }
 
 function bindPoFields(fields) {

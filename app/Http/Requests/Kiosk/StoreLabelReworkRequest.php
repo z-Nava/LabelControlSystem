@@ -29,7 +29,7 @@ class StoreLabelReworkRequest extends FormRequest
             'destination' => ['nullable', 'string', 'max:80'],
             'leader_name' => ['required', 'string', 'min:3', 'max:120'],
             'request_date' => ['required', 'date', 'before_or_equal:today'],
-            'line_id' => ['required', 'integer', Rule::exists('production_lines', 'id')->where('active', true)],
+            'line_id' => ['exclude'],
             'shift_id' => ['required', 'integer', Rule::exists('shifts', 'id')->where('active', true)],
             'rework_reason' => ['required', 'string', 'min:10', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:1000'],

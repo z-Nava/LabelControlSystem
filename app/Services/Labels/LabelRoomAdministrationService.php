@@ -417,13 +417,13 @@ class LabelRoomAdministrationService
                     'po_number' => $jobPo, 'destination' => $jobDestination,
                     'quantity' => null, 'shipping_quantity' => null, 'shared_shipping' => [],
                 ];
-                if ($task->label_type !== 'shipping') {
+                if ($task->label_type !== 'shipping' && (! $request->inner_quantity_independent || $task->label_type !== 'inner')) {
                     $row['quantity'] = max($row['quantity'] ?? 0, $task->quantity);
-                } elseif (count($task->jobs) === 1) {
+                } elseif ($task->label_type === 'shipping' && count($task->jobs) === 1) {
                     $row['shipping_quantity'] = ($row['shipping_quantity'] ?? 0) + $task->quantity;
                     $row['po_number'] = $jobPo ?: $row['po_number'];
                     $row['destination'] = $jobDestination ?: $row['destination'];
-                } else {
+                } elseif ($task->label_type === 'shipping') {
                     $row['shared_shipping'][] = ['task_id' => $task->id, 'part_number' => $task->part_number,
                         'quantity' => $task->quantity, 'po_number' => $jobPo,
                         'destination' => $jobDestination, 'jobs' => array_column($task->jobs, 'job_number')];

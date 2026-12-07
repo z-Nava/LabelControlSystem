@@ -11,6 +11,8 @@ class LabelRequest extends Model
 {
     public const KIND_STANDARD = 'standard';
 
+    public const MAX_INNER_QUANTITY = 5000;
+
     public const FOLIO_MODE_REPRINT_ORIGINALS = 'reprint_originals';
 
     public const FOLIO_MODE_LOST_REWORK = 'lost_rework';
@@ -95,6 +97,8 @@ class LabelRequest extends Model
         'model',
         'job_number',
         'quantity_requested',
+        'inner_quantity',
+        'inner_quantity_independent',
         'shipping_quantity',
         'folio_start',
         'folio_end',
@@ -130,6 +134,8 @@ class LabelRequest extends Model
         'shift_id' => 'integer',
         'requested_by_user_id' => 'integer',
         'quantity_requested' => 'integer',
+        'inner_quantity' => 'integer',
+        'inner_quantity_independent' => 'boolean',
         'shipping_quantity' => 'integer',
         'folio_start' => 'integer',
         'folio_end' => 'integer',
@@ -451,7 +457,7 @@ class LabelRequest extends Model
                 'part_number' => $this->inner_part_number,
                 'model' => $this->inner_model,
                 'po_number' => $this->po_number,
-                'quantity' => (int) $this->quantity_requested,
+                'quantity' => (int) ($this->inner_quantity ?? $this->quantity_requested),
             ];
         }
 

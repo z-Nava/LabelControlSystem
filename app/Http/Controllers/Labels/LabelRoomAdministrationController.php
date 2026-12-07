@@ -269,10 +269,15 @@ class LabelRoomAdministrationController extends Controller
             ->values()
             ->all();
 
+        $productionTasks = $tasks->whereIn('label_type', ['serial', 'rating']);
+        $innerTasks = $tasks->where('label_type', 'inner');
+
         $printWeeks = $tasks->sortBy('work_date')->map(fn (LabelWorkTask $task) => $task->work_date
             ? $task->work_date->isoWeekYear().' / Sem. '.$task->work_date->isoWeek()
             : null)->filter()->unique()->values()->all();
 
-        return ['ranges' => $ranges, 'types' => $types, 'print_weeks' => $printWeeks];
+        return ['ranges' => $ranges, 'types' => $types, 'print_weeks' => $printWeeks,
+            'production_quantity' => ! $entry->labelRequest->inner_quantity_independent || $tasks->isEmpty() ? $entry->quantity : $productionTasks->max('quantity'),
+            'inner_quantity' => $innerTasks->isEmpty() ? null : $innerTasks->sum('quantity')];
     }
 }

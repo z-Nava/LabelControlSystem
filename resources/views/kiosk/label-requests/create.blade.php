@@ -29,7 +29,7 @@
                 <div>
                     <label for="quantityRequested" class="kiosk-label-caption">Cantidad general del Job</label>
                     <input id="quantityRequested" type="number" name="quantity_requested" min="1" max="100000" value="{{ old('quantity_requested') }}" required aria-describedby="quantityAppliesTo quantityHint" class="kiosk-label-field" />
-                    <p id="quantityAppliesTo" class="mt-1 text-sm text-slate-600">Aplica a cada NP de Serial, Rating e Inner.</p>
+                    <p id="quantityAppliesTo" class="mt-1 text-sm text-slate-600">Aplica a cada NP de Serial y Rating.</p>
                     <p id="quantityHint" role="status" class="mt-1 text-sm empty:hidden"></p>
                 </div>
             </div>
@@ -92,13 +92,18 @@
                 <h3 class="font-bold text-slate-900">Inner</h3>
                 <p class="mt-1 text-sm text-slate-600">PO del Job: <span id="innerPoInfo">Pendiente</span></p>
                 <input type="hidden" id="innerCatalogId" name="inner_catalog_mapping_id" value="{{ old('inner_catalog_mapping_id') }}" />
-                <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <label class="kiosk-label-caption">Número de parte (NP)
                         <input id="innerPartNumber" type="text" name="inner_part_number" value="{{ old('inner_part_number') }}" maxlength="80" autocomplete="off" spellcheck="false" class="kiosk-label-field" />
                     </label>
                     <label class="kiosk-label-caption">Modelo (opcional)
                         <input id="innerModel" type="text" name="inner_model" value="{{ old('inner_model') }}" maxlength="80" class="mapped-model-input kiosk-label-field" />
                     </label>
+                    <div>
+                        <label for="innerQuantity" class="kiosk-label-caption">Cantidad de etiquetas Inner</label>
+                        <input id="innerQuantity" type="number" name="inner_quantity" min="1" max="5000" value="{{ old('inner_quantity') }}" @disabled(!old('include_inner')) aria-describedby="innerQuantityHint" class="kiosk-label-field" />
+                        <p id="innerQuantityHint" class="mt-1 text-sm text-slate-600">Independiente de la cantidad general; máximo 5,000.</p>
+                    </div>
                 </div>
             </div>
 

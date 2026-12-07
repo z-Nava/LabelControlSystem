@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Kiosk;
 
 use App\Models\LabelRequestLpkLabelGroup;
+use App\Models\LabelRequest;
 use App\Services\Labels\LabelRequestJobAvailabilityService;
 use App\Services\Labels\LpkJobReservationCalculator;
 use App\Services\Oracle\OracleJobService;
@@ -28,7 +29,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
             'folio_mode' => ['sometimes', 'in:new'],
             'request_date' => ['required', 'date', 'before_or_equal:today'],
             'week' => ['exclude'],
-            'line_id' => ['required', 'integer', 'exists:production_lines,id'],
+            'line_id' => ['exclude'],
             'shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'leader_name' => ['required', 'string', 'min:3', 'max:120', 'regex:/^[\pL\s\-.\x27"]+$/u'],
             'lpk_label_groups' => ['present', 'array', 'max:50'],
@@ -94,6 +95,14 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $this->validateAtLeastOneGroup($validator);
             $this->validateDuplicateGroupsAndItems($validator);
+            foreach ($this->input('lpk_label_groups', []) as $groupIndex => $group) {
+                if (($group['label_type'] ?? '') !== LabelRequestLpkLabelGroup::TYPE_INNER) continue;
+                foreach ($group['items'] ?? [] as $itemIndex => $item) {
+                    if ((int) ($item['quantity'] ?? 0) > LabelRequest::MAX_INNER_QUANTITY) {
+                        $validator->errors()->add("lpk_label_groups.{$groupIndex}.items.{$itemIndex}.quantity", 'La cantidad de Inner no puede superar 5,000 etiquetas por Job.');
+                    }
+                }
+            }
             $this->validateJobsAndAvailability($validator);
         });
     }
@@ -184,7 +193,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
                 $jobPaths[$jobNumber][] = "lpk_label_groups.{$groupIndex}.items.{$itemIndex}.job_number";
                 $quantity = (int) ($item['quantity'] ?? 0);
 
-                if ($quantity === $reservedByJob->get($jobNumber) && ! isset($quantityPaths[$jobNumber])) {
+                if (($group['label_type'] ?? '') !== LabelRequestLpkLabelGroup::TYPE_INNER && $quantity === $reservedByJob->get($jobNumber) && ! isset($quantityPaths[$jobNumber])) {
                     $quantityPaths[$jobNumber] = "lpk_label_groups.{$groupIndex}.items.{$itemIndex}.quantity";
                 }
             }

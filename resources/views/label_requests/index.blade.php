@@ -93,37 +93,41 @@
         </div>
     </form>
 
-    <div @class(['mt-6 grid gap-4', 'lg:grid-cols-3' => $showActiveBoard])>
-        @foreach($columns as $status => $requests)
-            <section id="requests-{{ $status }}" aria-labelledby="heading-{{ $status }}" class="min-w-0 rounded-xl border border-slate-200 bg-slate-50">
-                <header class="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3">
-                    <span aria-hidden="true" @class(['size-2.5 shrink-0 rounded-full', match ($status) {
-                        \App\Models\LabelRequest::STATUS_REQUESTED => 'bg-sky-500',
-                        \App\Models\LabelRequest::STATUS_IN_PROGRESS => 'bg-violet-500',
-                        \App\Models\LabelRequest::STATUS_READY_FOR_DELIVERY => 'bg-amber-500',
-                        \App\Models\LabelRequest::STATUS_COMPLETED => 'bg-emerald-500',
-                        \App\Models\LabelRequest::STATUS_CANCELLED => 'bg-red-500',
-                        default => 'bg-slate-500',
-                    }])></span>
-                    <h2 id="heading-{{ $status }}" class="font-semibold text-slate-900">{{ $statusOptions[$status] }}</h2>
-                    <span class="ml-auto rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700">{{ number_format($requests->total()) }}</span>
-                </header>
-
-                <div @class(['grid items-start gap-3 p-3', 'md:grid-cols-2 xl:grid-cols-3' => ! $showActiveBoard])>
-                    @forelse($requests as $row)
-                        @include('label_requests.partials.request-card', ['labelRequest' => $row['labelRequest']])
-                    @empty
-                        <p class="col-span-full rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No hay requisiciones con los filtros seleccionados.</p>
-                    @endforelse
-                </div>
-
-                @if($requests->hasPages())
-                    <div class="border-t border-slate-200 p-3">
-                        {{ $requests->links($showActiveBoard ? 'pagination::simple-tailwind' : 'pagination::tailwind') }}
+    @if($showActiveBoard)
+        <div id="line-groups" class="mt-6 space-y-3">
+            @forelse($lineGroups as $group)
+                <details id="line-{{ $group['key'] }}" class="group rounded-xl border border-slate-200 bg-white" @if((string) request('open_line') === $group['key'] || (string) $filters['line_id'] === $group['key']) open @endif>
+                    <summary class="flex cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl px-4 py-4 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+                        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-4 shrink-0 text-slate-500 transition-transform group-open:rotate-90"><path d="m7 4 6 6-6 6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        <span class="min-w-36 flex-1">
+                            <span class="block font-bold text-slate-900">{{ $group['line']?->code ?? 'Sin línea' }}</span>
+                            @if($group['line']?->name && strcasecmp($group['line']->name, $group['line']->code) !== 0)<span class="block text-xs text-slate-500">{{ $group['line']->name }}</span>@endif
+                        </span>
+                        <span class="flex flex-wrap gap-2 text-xs font-semibold">
+                            <span class="rounded-full bg-sky-100 px-3 py-1 text-sky-800">Pendiente · {{ number_format($group['counts']['requested'] ?? 0) }}</span>
+                            <span class="rounded-full bg-violet-100 px-3 py-1 text-violet-800">En preparación · {{ number_format($group['counts']['in_progress'] ?? 0) }}</span>
+                            <span class="rounded-full bg-amber-100 px-3 py-1 text-amber-800">Lista para entregar · {{ number_format($group['counts']['attended'] ?? 0) }}</span>
+                        </span>
+                    </summary>
+                    <div class="grid gap-3 border-t border-slate-200 p-3 lg:grid-cols-3">
+                        @foreach($group['columns'] as $status => $requests)
+                            @include('label_requests.partials.status-column', ['sectionId' => 'line-'.$group['key'].'-'.$status])
+                        @endforeach
                     </div>
-                @endif
-            </section>
-        @endforeach
-    </div>
+                </details>
+            @empty
+                <p class="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">No hay requisiciones con los filtros seleccionados.</p>
+            @endforelse
+            @if($lineGroups->hasPages())
+                <div class="pt-2">{{ $lineGroups->links() }}</div>
+            @endif
+        </div>
+    @else
+        <div class="mt-6 grid gap-4">
+            @foreach($columns as $status => $requests)
+                @include('label_requests.partials.status-column', ['sectionId' => 'requests-'.$status])
+            @endforeach
+        </div>
+    @endif
 </div>
 @endsection

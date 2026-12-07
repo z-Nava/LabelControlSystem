@@ -13,7 +13,6 @@ import { updateQuantityBalance } from './utils/label-quantity';
     const byId = (id) => document.getElementById(id);
     const inputs = {
         date: byId('requestDate'),
-        lineType: byId('lineTypeFilter'),
         line: byId('lineSelect'),
         shift: byId('shiftSelect'),
         leader: byId('leaderName'),
@@ -23,6 +22,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         po: byId('poNumber'),
         destination: byId('destination'),
         quantity: byId('quantityRequested'),
+        innerQuantity: byId('innerQuantity'),
         shippingQuantity: byId('shippingQuantity'),
         serial: byId('includeSerial'),
         rating: byId('includeRating'),
@@ -46,7 +46,6 @@ import { updateQuantityBalance } from './utils/label-quantity';
     const typeCards = Array.from(form.querySelectorAll('[data-label-type-card]'));
     const jobHint = byId('jobHint');
     const modelMappingHint = byId('modelMappingHint');
-    const lineTypeHint = byId('lineTypeHint');
     const quantityHint = byId('quantityHint');
     const quantityLimit = inputs.quantity.max;
     const typeHint = byId('typeHint');
@@ -101,7 +100,6 @@ import { updateQuantityBalance } from './utils/label-quantity';
         model: row.querySelector('.part-model-input')?.value.trim() || '',
     })).filter((item) => item.partNumber);
     const modelInputs = () => Array.from(form.querySelectorAll('.mapped-model-input'));
-    const lineOptions = Array.from(inputs.line.options).filter((option) => option.value !== '');
 
     function configureModelInput(input) {
         if (!input || input.dataset.modelInputConfigured === 'true') return;
@@ -250,6 +248,8 @@ import { updateQuantityBalance } from './utils/label-quantity';
         const hasRating = inputs.rating.checked;
         const hasInner = inputs.inner.checked;
         const hasShipping = inputs.shipping.checked;
+        const hasProduction = hasSerial || hasRating || (hasShipping && !hasInner);
+        inputs.quantity.required = hasProduction || selectedTypes().length === 0;
 
         serialFields.classList.toggle('hidden', !hasSerial);
         serialPartNumberInputs().forEach((input) => {
@@ -266,6 +266,8 @@ import { updateQuantityBalance } from './utils/label-quantity';
         innerFields.classList.toggle('hidden', !hasInner);
         inputs.innerPartNumber.required = hasInner;
         innerFields.querySelectorAll('input, select').forEach((input) => { input.disabled = !hasInner; });
+        inputs.innerQuantity.required = hasInner;
+        if (!hasInner) inputs.innerQuantity.value = '';
 
         shippingFields.classList.toggle('hidden', !hasShipping);
         inputs.shippingPartNumber.required = hasShipping;
@@ -300,41 +302,14 @@ import { updateQuantityBalance } from './utils/label-quantity';
         });
     }
 
-    function filterLinesByType({ preserveSelection = true } = {}) {
-        const selectedType = inputs.lineType.value;
-        const selectedLineId = inputs.line.value;
-        let visibleCount = 0;
-
-        lineOptions.forEach((option) => {
-            const isVisible = selectedType === '' || option.dataset.lineType === selectedType;
-            option.hidden = !isVisible;
-            option.disabled = !isVisible;
-            if (isVisible) visibleCount += 1;
-        });
-
-        if (preserveSelection && selectedLineId) {
-            const selectedOption = lineOptions.find((option) => option.value === selectedLineId);
-            if (selectedOption?.disabled) inputs.line.value = '';
-        }
-
-        setHint(
-            lineTypeHint,
-            selectedType
-                ? `${visibleCount} línea(s) activa(s) para ${selectedType}.`
-                : `Mostrando todos los tipos (${visibleCount} líneas activas).`,
-            visibleCount > 0 ? 'text-emerald-700' : 'text-red-700',
-        );
-    }
-
-    function initializeLineTypeFilter() {
-        const selectedLineType = inputs.line.selectedOptions?.[0]?.dataset?.lineType || '';
-        if (selectedLineType) inputs.lineType.value = selectedLineType;
-        filterLinesByType();
-    }
-
     function validateQuantityAvailability() {
-        const remaining = updateQuantityBalance(inputs.quantity, quantityHint, availableQuantity);
-        setText(capacity.available, remaining === null || remaining < 0 ? '—' : remaining.toLocaleString('es-MX'));
+        const applies = inputs.quantity.required;
+        inputs.quantity.max = String(applies && availableQuantity !== null
+            ? Math.min(availableQuantity, Number(quantityLimit)) : Number(quantityLimit));
+        const remaining = updateQuantityBalance(inputs.quantity, quantityHint, applies ? availableQuantity : null);
+        if (!applies) setHint(quantityHint, 'La cantidad general no aplica a esta selección.');
+        const balance = applies ? remaining : availableQuantity;
+        setText(capacity.available, balance === null || balance < 0 ? '—' : balance.toLocaleString('es-MX'));
     }
 
     function validateDistinctPartNumbers(partNumberInputs, hint, label, isEnabled) {
@@ -391,6 +366,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
 
     function clearJobResult(message = 'Pendiente de validar en Oracle.', { clearModels = false } = {}) {
         validatedJobNumber = '';
+        inputs.line.value = '';
         availableQuantity = null;
         oraclePo = '';
         inputs.assembly.value = '';
@@ -446,6 +422,16 @@ import { updateQuantityBalance } from './utils/label-quantity';
                 return;
             }
 
+            if (!data.production_line?.id) {
+                const message = data.production_line?.code
+                    ? `La línea ${data.production_line.code} no existe o no está activa en el catálogo.`
+                    : 'El Job no tiene línea en Oracle Jobs.';
+                clearJobResult(message);
+                inputs.job.setCustomValidity(message);
+                setHint(jobHint, message, 'text-red-700');
+                return;
+            }
+            inputs.line.value = String(data.production_line.id);
             validatedJobNumber = normalize(data.job_number);
             availableQuantity = Number(data.available_quantity || 0);
             oraclePo = normalize(data.ttl_cust_po);
@@ -483,6 +469,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         inputs.po,
         inputs.destination,
         inputs.quantity,
+        inputs.innerQuantity,
         inputs.shippingQuantity,
         inputs.innerPartNumber,
         inputs.innerModel,
@@ -577,15 +564,11 @@ import { updateQuantityBalance } from './utils/label-quantity';
     [inputs.serial, inputs.rating, inputs.inner, inputs.shipping].forEach((input) => {
         input.addEventListener('change', () => {
             syncConditionalFields();
+            validateQuantityAvailability();
             for (const picker of catalogPickers.values()) picker.refresh();
             linkSelectedSerialAndRating();
             updateFormGuidance();
         });
-    });
-
-    inputs.lineType.addEventListener('change', () => {
-        filterLinesByType();
-        updateFormGuidance();
     });
 
     inputs.job.addEventListener('input', () => {
@@ -620,7 +603,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
             .replaceAll('>', '&gt;')
             .replaceAll('"', '&quot;')
             .replaceAll("'", '&#039;');
-        const generalQuantity = inputs.quantity.value;
+        const generalQuantity = inputs.quantity.required ? inputs.quantity.value : '';
         const rows = [];
         if (inputs.serial.checked) {
             serialItems().forEach((item) => rows.push({ type: 'Serial', ...item, quantity: generalQuantity }));
@@ -629,7 +612,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
             ratingItems().forEach((item) => rows.push({ type: 'Rating', ...item, quantity: generalQuantity }));
         }
         if (inputs.inner.checked) {
-            rows.push({ type: 'Inner', partNumber: inputs.innerPartNumber.value, model: inputs.innerModel.value, quantity: generalQuantity });
+            rows.push({ type: 'Inner', partNumber: inputs.innerPartNumber.value, model: inputs.innerModel.value, quantity: inputs.innerQuantity.value });
         }
         if (inputs.shipping.checked) {
             rows.push({ type: 'Shipping', partNumber: inputs.shippingPartNumber.value, model: inputs.shippingModel.value, quantity: inputs.shippingQuantity.value });
@@ -643,7 +626,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
                     <p>${escapeHtml(inputs.date.value)} · Persona que solicita: ${escapeHtml(inputs.leader.value)}</p>
                 </div>
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
-                    <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity)}</dd></div>
+                    <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity || 'No aplica')}</dd></div>
                     <div><dt>Ensamble / Modelo</dt><dd class="break-words">${escapeHtml(inputs.assembly.value || '—')} / ${escapeHtml(inputs.model.value || '—')}</dd></div>
                     <div><dt>PO / Destino</dt><dd class="break-words">${escapeHtml(inputs.po.value || '—')} / ${escapeHtml(inputs.destination.value || '—')}</dd></div>
                 </dl>
@@ -676,7 +659,6 @@ import { updateQuantityBalance } from './utils/label-quantity';
     updateRemoveSerialButtons();
     updateRemoveRatingButtons();
     syncConditionalFields();
-    initializeLineTypeFilter();
     applyMappedModel(null, { status: 'pending' });
     clearRatingCatalog();
     updateFormGuidance();

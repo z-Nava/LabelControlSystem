@@ -64,6 +64,9 @@
             <div class="text-xs uppercase tracking-wide text-slate-500">Solicitud</div>
             <div class="mt-1 font-semibold">{{ implode(' + ', $labelRequest->requestedLabelTypes()) ?: 'Sin tipo' }}</div>
             <div class="text-slate-700">{{ $labelRequest->isLostLabelRework() ? 'Cantidad de producción' : ($hasGroupedLpkDetails ? 'Reserva total por Jobs' : 'Cantidad general') }}: {{ number_format($labelRequest->quantity_requested) }}</div>
+            @if(! $hasGroupedLpkDetails && $labelRequest->include_inner)
+                <div class="text-slate-700">Cantidad Inner: {{ number_format(data_get(collect($labelRequest->requestedLabelLines())->firstWhere('type', 'Inner'), 'quantity', 0)) }}</div>
+            @endif
             <div class="text-slate-700">{{ $hasGroupedLpkDetails ? 'Grupos Shipping' : 'Cantidad Shipping' }}: {{ $hasGroupedLpkDetails ? $labelRequest->lpkShippingGroups->count() : ($labelRequest->include_shipping ? number_format($labelRequest->shipping_quantity ?? $labelRequest->quantity_requested) : 'No requerida') }}</div>
             <div class="text-slate-700">
                 Mercado / periodo serial:

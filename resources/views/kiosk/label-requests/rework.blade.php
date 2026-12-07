@@ -16,7 +16,7 @@
         <a class="kiosk-label-secondary" href="{{ route($prefix.'.rework', ['q' => request()->query('q', $source->id)]) }}">Cambiar requisición</a>
     </header>
     @include('kiosk.partials.form-errors')
-    <form method="POST" action="{{ route($prefix.'.rework.store', $source->id) }}" data-po-url="{{ route($prefix.'.rework.po_destinations') }}" id="reworkForm" class="space-y-4">
+    <form method="POST" action="{{ route($prefix.'.rework.store', $source->id) }}" data-po-url="{{ route($prefix.'.rework.po_destinations') }}" data-lookup-url="{{ route($prefix.'.lookup_job') }}" id="reworkForm" class="space-y-4">
         @csrf
         <section class="kiosk-label-panel">
             <h2 class="kiosk-label-heading">¿Qué etiquetas necesitas retrabajar?</h2>
@@ -30,7 +30,7 @@
                     @endphp
                     <div @class(['rounded-xl border p-3', 'border-amber-300 bg-amber-50' => $task->label_type === 'shipping', 'border-slate-200' => $task->label_type !== 'shipping'])>
                         <label class="flex min-h-11 cursor-pointer items-center gap-3">
-                            <input type="checkbox" name="selected[]" value="{{ $id }}" aria-controls="task{{ $id }}" @disabled($option->unavailable) @checked($checked) class="size-5 accent-red-600" />
+                            <input type="checkbox" name="selected[]" value="{{ $id }}" data-jobs="{{ collect($task->jobs)->pluck('job_number')->toJson() }}" aria-controls="task{{ $id }}" @disabled($option->unavailable) @checked($checked) class="size-5 accent-red-600" />
                             <span>
                                 <strong>{{ $option->serial ? 'Rating + Serial' : ucfirst($task->label_type) }}</strong>
                                 <span class="block break-words text-sm text-slate-700">{{ $option->serial ? 'NP Rating' : 'NP' }} {{ $task->part_number }} @if($option->serial) · NP Serial {{ $option->serial->part_number }} @endif</span>
@@ -40,7 +40,8 @@
                         </label>
                         <fieldset id="task{{ $id }}" class="mt-3 space-y-3 border-t border-slate-200 pt-3" @disabled(!$checked) @if(!$checked) hidden @endif>
                             <label class="kiosk-label-caption block sm:max-w-xs">{{ $option->serial ? 'Cantidad de juegos' : 'Cantidad de etiquetas' }}
-                                <input name="details[{{ $id }}][quantity]" type="number" min="1" max="{{ $option->quantity() }}" value="{{ old($key.'.quantity', $option->quantity()) }}" required class="kiosk-label-field" />
+                                @php($maxQuantity = $task->label_type === 'inner' ? min($option->quantity(), \App\Models\LabelRequest::MAX_INNER_QUANTITY) : $option->quantity())
+                                <input name="details[{{ $id }}][quantity]" type="number" min="1" max="{{ $maxQuantity }}" value="{{ old($key.'.quantity', $maxQuantity) }}" required class="kiosk-label-field" />
                             </label>
                             @foreach($task->jobs as $i => $job)
                                 <div>
@@ -73,7 +74,7 @@
                 </div>
             @endunless
         </section>
-        @include('kiosk.partials.label-operation', ['hideLineFilter' => true, 'defaultLine' => $source->line_id, 'defaultShift' => $source->shift_id])
+        @include('kiosk.partials.label-operation', ['defaultShift' => $source->shift_id])
         <section class="kiosk-label-panel space-y-3">
             <label class="kiosk-label-caption">Motivo del retrabajo
                 <textarea name="rework_reason" minlength="10" maxlength="2000" required rows="2" placeholder="Describe qué se debe corregir o reponer" class="kiosk-label-field">{{ old('rework_reason') }}</textarea>
