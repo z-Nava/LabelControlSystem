@@ -32,7 +32,7 @@ class StoreKioskLabelRequestRequest extends FormRequest
             'folio_mode' => ['sometimes', 'in:new'],
             'request_date' => ['required', 'date', 'before_or_equal:today'],
             'week' => ['exclude'],
-            'line_id' => ['required', 'integer', 'exists:production_lines,id'],
+            'line_id' => ['exclude'],
             'shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'leader_name' => ['required', 'string', 'min:3', 'max:120', 'regex:/^[\pL\s\-.\x27"]+$/u'],
             'job_number' => ['required', 'string', 'max:40', 'regex:/^[0-9A-Za-z\-]+$/'],

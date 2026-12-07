@@ -28,7 +28,7 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
             'folio_mode' => ['sometimes', 'in:new'],
             'request_date' => ['required', 'date', 'before_or_equal:today'],
             'week' => ['exclude'],
-            'line_id' => ['required', 'integer', 'exists:production_lines,id'],
+            'line_id' => ['exclude'],
             'shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'leader_name' => ['required', 'string', 'min:3', 'max:120', 'regex:/^[\pL\s\-.\x27"]+$/u'],
             'lpk_label_groups' => ['present', 'array', 'max:50'],

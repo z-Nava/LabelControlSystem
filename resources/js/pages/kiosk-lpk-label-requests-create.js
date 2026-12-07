@@ -18,6 +18,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
     const jobCatalogs = new WeakMap();
     const catalogPickers = new Map();
     let lookupSequence = 0;
+    let lineSequence = 0;
 
     const normalize = (value) => String(value || '').trim().toUpperCase();
     const field = (container, name) => container.querySelector(`[data-field="${name}"]`);
@@ -336,10 +337,14 @@ import { updateQuantityBalance } from './utils/label-quantity';
 
     async function validateJob(input) {
         const jobNumber = normalize(input.value);
+        const previousOrder = input.dataset.validatedJob === jobNumber ? input.dataset.lineOrder : null;
         input.value = jobNumber;
         delete input.dataset.validatedJob;
         delete input.dataset.availableQuantity;
         delete input.dataset.oraclePo;
+        delete input.dataset.oracleLine;
+        delete input.dataset.oracleLineId;
+        delete input.dataset.lineOrder;
 
         if (!jobNumber) {
             clearJobCatalog(input);
@@ -376,7 +381,20 @@ import { updateQuantityBalance } from './utils/label-quantity';
                 return;
             }
 
+            if (!data.production_line?.id) {
+                const message = data.production_line?.code
+                    ? `La línea ${data.production_line.code} no existe o no está activa en el catálogo.`
+                    : 'El Job no tiene línea en Oracle Jobs.';
+                clearJobCatalog(input);
+                input.setCustomValidity(message);
+                setStatus(input, message, 'text-red-700');
+                return;
+            }
+
             input.dataset.validatedJob = normalize(data.job_number);
+            input.dataset.oracleLine = data.production_line.code;
+            input.dataset.oracleLineId = String(data.production_line.id);
+            input.dataset.lineOrder = previousOrder || String(++lineSequence);
             input.dataset.availableQuantity = String(Number(data.available_quantity || 0));
             input.dataset.oraclePo = normalize(data.ttl_cust_po);
             input.setCustomValidity('');
@@ -420,6 +438,9 @@ import { updateQuantityBalance } from './utils/label-quantity';
         delete input.dataset.validatedJob;
         delete input.dataset.availableQuantity;
         delete input.dataset.oraclePo;
+        delete input.dataset.oracleLine;
+        delete input.dataset.oracleLineId;
+        delete input.dataset.lineOrder;
         const poDisplay = input.closest('.lpk-label-item, .lpk-shipping-item')?.querySelector('[data-job-po]');
         if (poDisplay) poDisplay.hidden = true;
         setStatus(input, input.value.trim() ? 'Esperando validación…' : 'Pendiente de validar.');
@@ -429,29 +450,27 @@ import { updateQuantityBalance } from './utils/label-quantity';
 
     function updatePreview() {
         syncShippingRequirements();
+        reconcileJobLines();
         const pairingError = syncSerialQuantities();
         updateProductionBalances();
         return pairingError;
     }
 
-    function filterLines() {
-        const typeInput = document.getElementById('lineTypeFilter');
-        const lineInput = document.getElementById('lineSelect');
-        const selectedType = typeInput.value;
-        let visible = 0;
-
-        Array.from(lineInput.options).slice(1).forEach((option) => {
-            const show = !selectedType || option.dataset.lineType === selectedType;
-            option.hidden = !show;
-            option.disabled = !show;
-            if (show) visible += 1;
-        });
-
-        if (lineInput.selectedOptions[0]?.disabled) lineInput.value = '';
-        document.getElementById('lineTypeHint').textContent = selectedType
-            ? `${visible} línea(s) activa(s) para ${selectedType}.`
-            : `Mostrando todos los tipos (${visible} líneas activas).`;
-        updatePreview();
+    function reconcileJobLines() {
+        const jobs = [...form.querySelectorAll('.lpk-job-input')]
+            .filter((input) => !input.matches(':disabled') && input.dataset.validatedJob === normalize(input.value) && input.dataset.oracleLineId)
+            .sort((a, b) => Number(a.dataset.lineOrder) - Number(b.dataset.lineOrder));
+        const first = jobs[0];
+        const line = document.getElementById('lineSelect');
+        line.value = first?.dataset.oracleLineId || '';
+        for (const input of jobs) {
+            const mismatch = input.dataset.oracleLineId !== first.dataset.oracleLineId;
+            const message = mismatch
+                ? `El Job pertenece a ${input.dataset.oracleLine}; todos los Jobs deben ser de ${first.dataset.oracleLine}.`
+                : '';
+            input.setCustomValidity(message);
+            setStatus(input, message || `Job válido · línea ${input.dataset.oracleLine}`, mismatch ? 'text-red-700' : 'text-emerald-700');
+        }
     }
 
     document.getElementById('addLpkLabelGroup').addEventListener('click', () => {
@@ -523,9 +542,6 @@ import { updateQuantityBalance } from './utils/label-quantity';
         updatePreview();
     });
 
-    document.getElementById('lineTypeFilter').addEventListener('change', filterLines);
-
-
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         reindexForm();
@@ -534,7 +550,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         if (hasShippingDetails()) groups.push(shippingGroup);
         const jobInputs = groups.flatMap((group) => Array.from(group.querySelectorAll('.lpk-job-input')));
         jobInputs.forEach((input) => {
-            if (normalize(input.value) !== input.dataset.validatedJob) {
+            if (!input.validationMessage && normalize(input.value) !== input.dataset.validatedJob) {
                 input.setCustomValidity('Espera a que el Job quede validado en Oracle.');
             }
         });
@@ -619,10 +635,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         if (result.isConfirmed) form.submit();
     });
 
-    const selectedLineType = document.getElementById('lineSelect').selectedOptions[0]?.dataset?.lineType || '';
-    if (selectedLineType) document.getElementById('lineTypeFilter').value = selectedLineType;
     reindexForm();
-    filterLines();
     form.querySelectorAll('.lpk-job-input').forEach((input) => {
         setJobModelState(input, null, { status: 'pending' });
         if (input.value.trim()) scheduleJobValidation(input, { clearModel: false });

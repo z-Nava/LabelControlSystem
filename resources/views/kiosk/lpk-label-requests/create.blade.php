@@ -16,7 +16,7 @@
           data-lookup-url="{{ route('kiosk.lpk_label_requests.lookup_job') }}"
           method="POST" action="{{ route('kiosk.lpk_label_requests.store') }}">
         @csrf
-        @include('kiosk.partials.label-operation', ['lineTypes' => $lines->pluck('line_type')->filter()->unique()->sort()])
+        @include('kiosk.partials.label-operation')
 
         <section class="kiosk-label-panel" aria-labelledby="productionHeading">
             <div class="flex flex-wrap items-start justify-between gap-3">

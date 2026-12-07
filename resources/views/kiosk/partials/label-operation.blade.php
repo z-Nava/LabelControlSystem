@@ -8,27 +8,14 @@
             <input id="requestDate" type="date" name="request_date" value="{{ old('request_date', $defaultDate) }}" max="{{ $defaultDate }}" required class="kiosk-label-field" />
         </label>
         <div>
-            <label for="lineSelect" class="kiosk-label-caption">Línea</label>
-            <select id="lineSelect" name="line_id" required class="kiosk-label-field">
-                <option value="">Selecciona una línea</option>
+            <label for="lineSelect" class="kiosk-label-caption">Línea del Job en Oracle</label>
+            <select id="lineSelect" disabled class="kiosk-label-field bg-slate-100" aria-describedby="oracleLineHint">
+                <option value="">Se determina con el Job</option>
                 @foreach($lines as $line)
-                    <option value="{{ $line->id }}" data-line-type="{{ $line->line_type }}" @selected((string) old('line_id', $defaultLine ?? $kioskUser->production_line_id) === (string) $line->id)>{{ $line->code }} · {{ $line->line_type }}</option>
+                    <option value="{{ $line->id }}" data-line-type="{{ $line->line_type }}">{{ $line->code }} · {{ $line->line_type }}</option>
                 @endforeach
             </select>
-            @unless($hideLineFilter ?? false)
-            <details>
-                <summary class="w-fit cursor-pointer py-2 text-sm font-medium text-slate-700 underline underline-offset-2">Filtrar líneas por tipo</summary>
-                <label class="kiosk-label-caption">Tipo de línea
-                    <select id="lineTypeFilter" class="kiosk-label-field">
-                        <option value="">Todos los tipos</option>
-                        @foreach($lineTypes as $lineType)
-                            <option value="{{ $lineType }}">{{ $lineType }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <p id="lineTypeHint" class="mt-1 text-sm text-slate-600"></p>
-            </details>
-            @endunless
+            <p id="oracleLineHint" class="mt-1 text-sm text-slate-600" role="status">La línea se obtiene de Oracle Jobs.</p>
         </div>
         <label class="kiosk-label-caption">Turno
             <select id="shiftSelect" name="shift_id" required class="kiosk-label-field">

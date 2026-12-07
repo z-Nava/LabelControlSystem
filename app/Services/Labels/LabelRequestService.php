@@ -5,6 +5,7 @@ namespace App\Services\Labels;
 use App\Models\LabelRequest;
 use App\Models\LabelRequestLpkLabelGroup;
 use App\Models\OracleJob;
+use App\Models\ProductionLine;
 use App\Services\Catalogs\MasterModelMappingService;
 use App\Services\Catalogs\RatingAssemblyMappingService;
 use App\Services\Kiosk\KioskLabelCatalogService;
@@ -24,6 +25,39 @@ class LabelRequestService
         private readonly RatingAssemblyMappingService $ratingAssemblyMappingService,
         private readonly LostLabelReworkService $lostLabelReworks,
     ) {}
+
+    public function describeProductionLine(OracleJob $job): array
+    {
+        $code = strtoupper(trim((string) $job->line));
+        $line = $code === '' ? null : ProductionLine::query()
+            ->where('active', true)->whereRaw('UPPER(TRIM(code)) = ?', [$code])->first();
+
+        return ['code' => $code, 'id' => $line?->id];
+    }
+
+    /** @param Collection<int, OracleJob> $jobs */
+    public function resolveProductionLine(Collection $jobs, string $field): ProductionLine
+    {
+        $resolved = null;
+        foreach ($jobs as $job) {
+            $description = $this->describeProductionLine($job);
+            if ($description['code'] === '') {
+                throw ValidationException::withMessages([$field => "El Job {$job->job_number} no tiene línea en Oracle Jobs."]);
+            }
+            if (! $description['id']) {
+                throw ValidationException::withMessages([$field => "La línea {$description['code']} del Job {$job->job_number} no existe o no está activa en el catálogo de líneas."]);
+            }
+            if ($resolved && $resolved['id'] !== $description['id']) {
+                throw ValidationException::withMessages([$field => "El Job {$job->job_number} pertenece a la línea {$description['code']}; todos los Jobs deben pertenecer a la línea {$resolved['code']}."]);
+            }
+            $resolved = $description;
+        }
+        if (! $resolved) {
+            throw ValidationException::withMessages([$field => 'No hay Jobs para determinar la línea de la requisición.']);
+        }
+
+        return ProductionLine::query()->findOrFail($resolved['id']);
+    }
 
     public function createKiosk(array $data, string $requestKind = LabelRequest::KIND_STANDARD): LabelRequest
     {
@@ -77,6 +111,8 @@ class LabelRequestService
                     'job_number' => 'El Job no existe en Oracle Jobs.',
                 ]);
             }
+
+            $data['line_id'] = $this->resolveProductionLine(collect([$job]), 'job_number')->id;
 
             $availability = $this->availabilityService->calculate($job);
             $requestedQuantity = (int) ($data['quantity_requested'] ?? 0);
@@ -193,6 +229,7 @@ class LabelRequestService
             $reservedByJob = $this->lpkReservationCalculator->calculate($labelGroups);
             $jobNumbers = $this->lpkJobNumbers($labelGroups, $shippingGroups);
             $jobs = $this->lockAndValidateLpkJobs($jobNumbers, in_array(($data['folio_mode'] ?? 'new'), LabelRequest::NON_RESERVING_FOLIO_MODES, true) ? collect() : $reservedByJob);
+            $data['line_id'] = $this->resolveProductionLine($jobs->values(), 'lpk_label_groups')->id;
             $mappedModelsByAssembly = $this->masterModelMappingService
                 ->resolveAssemblyPackagingModels($jobs->pluck('assembly'));
             $labelGroups = $this->applyMappedModelsToLpkGroups(
@@ -369,6 +406,7 @@ class LabelRequestService
 
         return [
             ...$payload,
+            'production_line' => $this->describeProductionLine($job),
             'mapped_model' => $this->masterModelMappingService
                 ->resolveAssemblyPackagingModel($job->assembly),
             'rating_options' => $this->ratingAssemblyMappingService
