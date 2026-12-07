@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Kiosk;
 
 use App\Models\LabelRequestLpkLabelGroup;
-use App\Models\LabelRequest;
 use App\Services\Labels\LabelRequestJobAvailabilityService;
 use App\Services\Labels\LpkJobReservationCalculator;
 use App\Services\Oracle\OracleJobService;
@@ -95,14 +94,6 @@ class StoreKioskLpkLabelRequestRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $this->validateAtLeastOneGroup($validator);
             $this->validateDuplicateGroupsAndItems($validator);
-            foreach ($this->input('lpk_label_groups', []) as $groupIndex => $group) {
-                if (($group['label_type'] ?? '') !== LabelRequestLpkLabelGroup::TYPE_INNER) continue;
-                foreach ($group['items'] ?? [] as $itemIndex => $item) {
-                    if ((int) ($item['quantity'] ?? 0) > LabelRequest::MAX_INNER_QUANTITY) {
-                        $validator->errors()->add("lpk_label_groups.{$groupIndex}.items.{$itemIndex}.quantity", 'La cantidad de Inner no puede superar 5,000 etiquetas por Job.');
-                    }
-                }
-            }
             $this->validateJobsAndAvailability($validator);
         });
     }

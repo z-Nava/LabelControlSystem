@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Kiosk;
 
-use App\Models\LabelRequest;
 use App\Services\Labels\LabelRequestJobAvailabilityService;
 use App\Services\Oracle\OracleJobService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -55,7 +54,7 @@ class StoreKioskLabelRequestRequest extends FormRequest
             'shipping_part_number' => [Rule::requiredIf($requiresShippingPartNumber), 'nullable', 'string', 'max:80'],
             'shipping_model' => ['nullable', 'string', 'max:80'],
             'quantity_requested' => [Rule::requiredIf(fn (): bool => $this->requiresProductionQuantity()), 'nullable', 'integer', 'min:1', 'max:100000'],
-            'inner_quantity' => [Rule::requiredIf($requiresInnerPartNumber), 'nullable', 'integer', 'min:1', 'max:'.LabelRequest::MAX_INNER_QUANTITY],
+            'inner_quantity' => [Rule::requiredIf($requiresInnerPartNumber), 'nullable', 'integer', 'min:1', 'max:100000'],
             'shipping_quantity' => [Rule::requiredIf($requiresShippingQuantity), 'nullable', 'integer', 'min:1', 'max:100000'],
             'include_serial' => ['nullable', 'boolean'],
             'include_rating' => ['nullable', 'boolean'],
