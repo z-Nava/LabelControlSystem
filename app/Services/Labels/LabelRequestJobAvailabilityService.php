@@ -20,6 +20,12 @@ class LabelRequestJobAvailabilityService
             ->where('status', '!=', LabelRequest::STATUS_CANCELLED)
             ->whereNotIn('folio_mode', LabelRequest::NON_RESERVING_FOLIO_MODES)
             ->where(function ($query) {
+                $query->where('inner_quantity_independent', false)
+                    ->orWhere('include_serial', true)
+                    ->orWhere('include_rating', true)
+                    ->orWhere(fn ($shippingOnly) => $shippingOnly->where('include_shipping', true)->where('include_inner', false));
+            })
+            ->where(function ($query) {
                 $query->where('request_kind', '!=', LabelRequest::KIND_LPK)
                     ->orWhere(function ($legacyLpkQuery) {
                         $legacyLpkQuery
@@ -41,6 +47,8 @@ class LabelRequestJobAvailabilityService
             ->whereRaw('UPPER(TRIM(items.job_number)) = ?', [$jobNumber])
             ->where('requests.status', '!=', LabelRequest::STATUS_CANCELLED)
             ->whereNotIn('requests.folio_mode', LabelRequest::NON_RESERVING_FOLIO_MODES)
+            ->where(fn ($query) => $query->where('requests.inner_quantity_independent', false)
+                ->orWhereIn('groups.label_type', ['serial', 'rating']))
             ->groupBy('requests.id')
             ->selectRaw('MAX(items.quantity) as reserved_quantity')
             ->get()

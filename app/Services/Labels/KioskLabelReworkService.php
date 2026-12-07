@@ -58,7 +58,10 @@ class KioskLabelReworkService
             'model' => $job['model'],
             'po_number' => $this->common($headerJobs, 'po_number'),
             'destination' => $this->common($headerJobs, 'destination'),
-            'quantity_requested' => $production->groupBy('jobs.0.job_number')->sum(fn ($items) => $items->max('quantity')),
+            'quantity_requested' => $production->filter(fn ($row) => in_array($row['task']->label_type, ['serial', 'rating'], true))
+                ->groupBy('jobs.0.job_number')->sum(fn ($items) => $items->max('quantity')),
+            'inner_quantity' => $source->isLpk() ? null : ($types->get('inner', collect())->first()['quantity'] ?? null),
+            'inner_quantity_independent' => true,
             'shipping_quantity' => $shipping->first()['quantity'] ?? null,
             'include_serial' => $types->has('serial'),
             'include_rating' => $types->has('rating'),
@@ -89,9 +92,10 @@ class KioskLabelReworkService
             $task = $option->task;
             $detail = $data['details'][$key];
             $quantity = (int) $detail['quantity'];
-            if ($quantity < 1 || $quantity > $option->quantity()) {
+            $maximum = $task->label_type === 'inner' ? min($option->quantity(), LabelRequest::MAX_INNER_QUANTITY) : $option->quantity();
+            if ($quantity < 1 || $quantity > $maximum) {
                 throw ValidationException::withMessages(["details.{$key}.quantity" =>
-                    "La cantidad para {$task->part_number} debe estar entre 1 y {$option->quantity()}."]);
+                    "La cantidad para {$task->part_number} debe estar entre 1 y {$maximum}."]);
             }
             $jobs = $task->jobs ?? [];
             if (! $jobs || array_keys($jobs) !== array_keys($detail['jobs'] ?? [])) {

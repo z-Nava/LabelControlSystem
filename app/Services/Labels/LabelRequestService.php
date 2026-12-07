@@ -87,6 +87,7 @@ class LabelRequestService
             $data['request_kind'] = $requestKind === LabelRequest::KIND_LPK
                 ? LabelRequest::KIND_LPK
                 : LabelRequest::KIND_STANDARD;
+            $data['inner_quantity_independent'] = true;
             if ($source) {
                 $data['job_status'] = 'RE';
             }
@@ -124,6 +125,7 @@ class LabelRequestService
             }
 
             $data['job_number'] = $jobNumber;
+            $data['quantity_requested'] = (int) ($data['quantity_requested'] ?? 0);
             $context = collect();
             foreach (['serial', 'rating'] as $type) {
                 $items = $type === 'serial' ? $serialItems : $ratingItems;
@@ -296,6 +298,7 @@ class LabelRequestService
 
             $labelRequest = LabelRequest::query()->create([
                 'request_kind' => LabelRequest::KIND_LPK,
+                'inner_quantity_independent' => true,
                 'folio_mode' => $data['folio_mode'] ?? 'new',
                 ...($source ? ['job_status' => 'RE'] : []),
                 'source_label_request_id' => $source?->id,

@@ -241,12 +241,13 @@ import { updateQuantityBalance } from './utils/label-quantity';
                 const key = JSON.stringify([normalize(job.value), normalize(field(item, 'model').value)]);
                 const quantity = field(item, 'quantity');
                 const hint = item.querySelector('[data-quantity-hint]');
+                quantity.max = type === 'inner' ? '5000' : '100000';
                 quantity.readOnly = type === 'serial';
                 quantity.required = !quantity.readOnly;
                 if (type === 'serial') {
                     serials.push({ job, key, quantity, hint });
                 } else {
-                    hint.textContent = '';
+                    hint.textContent = type === 'inner' ? 'Cantidad independiente del Job; máximo 5,000.' : '';
                     if (type === 'rating' && job.dataset.validatedJob && part) {
                         if (!ratings.has(key)) ratings.set(key, []);
                         ratings.get(key).push({ part, quantity });
@@ -292,10 +293,11 @@ import { updateQuantityBalance } from './utils/label-quantity';
 
         labelGroupsContainer.querySelectorAll('.lpk-label-item').forEach((item) => {
             const job = field(item, 'job_number');
+            const type = field(item.closest('.lpk-label-group'), 'label_type').value;
             const jobNumber = job.dataset.validatedJob;
             const available = jobNumber ? Number(job.dataset.availableQuantity) : null;
             const input = field(item, 'quantity');
-            const remaining = updateQuantityBalance(input, item.querySelector('[data-quantity-balance]'), available);
+            const remaining = updateQuantityBalance(input, item.querySelector('[data-quantity-balance]'), type === 'inner' ? null : available);
             const quantity = input.valueAsNumber;
             if (remaining !== null && quantity > (reservations.get(jobNumber)?.quantity ?? 0)) {
                 reservations.set(jobNumber, { quantity, remaining });

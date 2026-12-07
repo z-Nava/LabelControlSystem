@@ -40,7 +40,8 @@
                         </label>
                         <fieldset id="task{{ $id }}" class="mt-3 space-y-3 border-t border-slate-200 pt-3" @disabled(!$checked) @if(!$checked) hidden @endif>
                             <label class="kiosk-label-caption block sm:max-w-xs">{{ $option->serial ? 'Cantidad de juegos' : 'Cantidad de etiquetas' }}
-                                <input name="details[{{ $id }}][quantity]" type="number" min="1" max="{{ $option->quantity() }}" value="{{ old($key.'.quantity', $option->quantity()) }}" required class="kiosk-label-field" />
+                                @php($maxQuantity = $task->label_type === 'inner' ? min($option->quantity(), \App\Models\LabelRequest::MAX_INNER_QUANTITY) : $option->quantity())
+                                <input name="details[{{ $id }}][quantity]" type="number" min="1" max="{{ $maxQuantity }}" value="{{ old($key.'.quantity', $maxQuantity) }}" required class="kiosk-label-field" />
                             </label>
                             @foreach($task->jobs as $i => $job)
                                 <div>

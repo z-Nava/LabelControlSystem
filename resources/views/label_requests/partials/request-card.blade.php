@@ -36,6 +36,9 @@
         <div>
             <dt class="text-xs text-slate-500">{{ $isRework ? 'Cantidad de producción' : ($row['hasGroupedLpkDetails'] ? 'Reserva Jobs' : 'Cantidad general') }}</dt>
             <dd class="font-semibold text-slate-900">{{ number_format($labelRequest->quantity_requested) }}</dd>
+            @if(! $row['hasGroupedLpkDetails'] && $labelRequest->include_inner)
+                <dd class="text-xs text-slate-600">Inner · {{ number_format(data_get(collect($labelRequest->requestedLabelLines())->firstWhere('type', 'Inner'), 'quantity', 0)) }}</dd>
+            @endif
             @if($row['hasGroupedLpkDetails'])
                 <dd class="text-xs text-slate-600">Shipping · {{ $labelRequest->lpkShippingGroups->count() }} grupo(s)</dd>
             @elseif($labelRequest->include_shipping)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Kiosk;
 
+use App\Models\LabelRequest;
 use App\Services\Labels\LabelRequestJobAvailabilityService;
 use App\Services\Oracle\OracleJobService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -53,7 +54,8 @@ class StoreKioskLabelRequestRequest extends FormRequest
             'inner_model' => ['nullable', 'string', 'max:80'],
             'shipping_part_number' => [Rule::requiredIf($requiresShippingPartNumber), 'nullable', 'string', 'max:80'],
             'shipping_model' => ['nullable', 'string', 'max:80'],
-            'quantity_requested' => ['required', 'integer', 'min:1', 'max:100000'],
+            'quantity_requested' => [Rule::requiredIf(fn (): bool => $this->requiresProductionQuantity()), 'nullable', 'integer', 'min:1', 'max:100000'],
+            'inner_quantity' => [Rule::requiredIf($requiresInnerPartNumber), 'nullable', 'integer', 'min:1', 'max:'.LabelRequest::MAX_INNER_QUANTITY],
             'shipping_quantity' => [Rule::requiredIf($requiresShippingQuantity), 'nullable', 'integer', 'min:1', 'max:100000'],
             'include_serial' => ['nullable', 'boolean'],
             'include_rating' => ['nullable', 'boolean'],
@@ -88,6 +90,8 @@ class StoreKioskLabelRequestRequest extends FormRequest
             'inner_model' => $this->boolean('include_inner')
                 ? $this->nullableUppercase($this->input('inner_model'))
                 : null,
+            'inner_quantity' => $this->boolean('include_inner') ? $this->input('inner_quantity') : null,
+            'quantity_requested' => $this->requiresProductionQuantity() ? $this->input('quantity_requested') : null,
             'shipping_part_number' => $includeShipping
                 ? strtoupper(trim((string) $this->input('shipping_part_number')))
                 : null,
@@ -140,6 +144,12 @@ class StoreKioskLabelRequestRequest extends FormRequest
         return $normalized !== '' ? $normalized : null;
     }
 
+    private function requiresProductionQuantity(): bool
+    {
+        return $this->boolean('include_serial') || $this->boolean('include_rating')
+            || ($this->boolean('include_shipping') && ! $this->boolean('include_inner'));
+    }
+
     public function attributes(): array
     {
         return [
@@ -151,6 +161,7 @@ class StoreKioskLabelRequestRequest extends FormRequest
             'rating_items.*.model' => 'modelo de Rating',
             'inner_part_number' => 'NP de Inner',
             'inner_model' => 'modelo de Inner',
+            'inner_quantity' => 'cantidad de Inner',
             'shipping_part_number' => 'NP de Shipping',
             'shipping_model' => 'modelo de Shipping',
         ];

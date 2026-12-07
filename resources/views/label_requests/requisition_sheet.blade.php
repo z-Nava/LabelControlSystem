@@ -249,6 +249,9 @@
             <div class="field !border-r-0">
                 <div class="field-label">Cantidades</div>
                 <div class="field-value">{{ $hasGroupedLpkDetails ? 'Reserva Jobs' : 'General' }}: {{ number_format($labelRequest->quantity_requested) }}</div>
+                @if(! $hasGroupedLpkDetails && $labelRequest->include_inner)
+                    <div class="mt-1 text-sm font-semibold">Inner: {{ number_format(data_get(collect($labelRequest->requestedLabelLines())->firstWhere('type', 'Inner'), 'quantity', 0)) }}</div>
+                @endif
                 <div class="mt-1 text-sm font-semibold">Shipping: {{ $hasGroupedLpkDetails ? $labelRequest->lpkShippingGroups->count().' grupo(s)' : ($labelRequest->include_shipping ? number_format($labelRequest->shipping_quantity ?? $labelRequest->quantity_requested) : 'No requerida') }}</div>
             </div>
         </section>

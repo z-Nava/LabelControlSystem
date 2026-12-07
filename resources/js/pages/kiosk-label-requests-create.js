@@ -22,6 +22,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         po: byId('poNumber'),
         destination: byId('destination'),
         quantity: byId('quantityRequested'),
+        innerQuantity: byId('innerQuantity'),
         shippingQuantity: byId('shippingQuantity'),
         serial: byId('includeSerial'),
         rating: byId('includeRating'),
@@ -247,6 +248,8 @@ import { updateQuantityBalance } from './utils/label-quantity';
         const hasRating = inputs.rating.checked;
         const hasInner = inputs.inner.checked;
         const hasShipping = inputs.shipping.checked;
+        const hasProduction = hasSerial || hasRating || (hasShipping && !hasInner);
+        inputs.quantity.required = hasProduction || selectedTypes().length === 0;
 
         serialFields.classList.toggle('hidden', !hasSerial);
         serialPartNumberInputs().forEach((input) => {
@@ -263,6 +266,8 @@ import { updateQuantityBalance } from './utils/label-quantity';
         innerFields.classList.toggle('hidden', !hasInner);
         inputs.innerPartNumber.required = hasInner;
         innerFields.querySelectorAll('input, select').forEach((input) => { input.disabled = !hasInner; });
+        inputs.innerQuantity.required = hasInner;
+        if (!hasInner) inputs.innerQuantity.value = '';
 
         shippingFields.classList.toggle('hidden', !hasShipping);
         inputs.shippingPartNumber.required = hasShipping;
@@ -298,8 +303,13 @@ import { updateQuantityBalance } from './utils/label-quantity';
     }
 
     function validateQuantityAvailability() {
-        const remaining = updateQuantityBalance(inputs.quantity, quantityHint, availableQuantity);
-        setText(capacity.available, remaining === null || remaining < 0 ? '—' : remaining.toLocaleString('es-MX'));
+        const applies = inputs.quantity.required;
+        inputs.quantity.max = String(applies && availableQuantity !== null
+            ? Math.min(availableQuantity, Number(quantityLimit)) : Number(quantityLimit));
+        const remaining = updateQuantityBalance(inputs.quantity, quantityHint, applies ? availableQuantity : null);
+        if (!applies) setHint(quantityHint, 'La cantidad general no aplica a esta selección.');
+        const balance = applies ? remaining : availableQuantity;
+        setText(capacity.available, balance === null || balance < 0 ? '—' : balance.toLocaleString('es-MX'));
     }
 
     function validateDistinctPartNumbers(partNumberInputs, hint, label, isEnabled) {
@@ -459,6 +469,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
         inputs.po,
         inputs.destination,
         inputs.quantity,
+        inputs.innerQuantity,
         inputs.shippingQuantity,
         inputs.innerPartNumber,
         inputs.innerModel,
@@ -553,6 +564,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
     [inputs.serial, inputs.rating, inputs.inner, inputs.shipping].forEach((input) => {
         input.addEventListener('change', () => {
             syncConditionalFields();
+            validateQuantityAvailability();
             for (const picker of catalogPickers.values()) picker.refresh();
             linkSelectedSerialAndRating();
             updateFormGuidance();
@@ -591,7 +603,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
             .replaceAll('>', '&gt;')
             .replaceAll('"', '&quot;')
             .replaceAll("'", '&#039;');
-        const generalQuantity = inputs.quantity.value;
+        const generalQuantity = inputs.quantity.required ? inputs.quantity.value : '';
         const rows = [];
         if (inputs.serial.checked) {
             serialItems().forEach((item) => rows.push({ type: 'Serial', ...item, quantity: generalQuantity }));
@@ -600,7 +612,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
             ratingItems().forEach((item) => rows.push({ type: 'Rating', ...item, quantity: generalQuantity }));
         }
         if (inputs.inner.checked) {
-            rows.push({ type: 'Inner', partNumber: inputs.innerPartNumber.value, model: inputs.innerModel.value, quantity: generalQuantity });
+            rows.push({ type: 'Inner', partNumber: inputs.innerPartNumber.value, model: inputs.innerModel.value, quantity: inputs.innerQuantity.value });
         }
         if (inputs.shipping.checked) {
             rows.push({ type: 'Shipping', partNumber: inputs.shippingPartNumber.value, model: inputs.shippingModel.value, quantity: inputs.shippingQuantity.value });
@@ -614,7 +626,7 @@ import { updateQuantityBalance } from './utils/label-quantity';
                     <p>${escapeHtml(inputs.date.value)} · Persona que solicita: ${escapeHtml(inputs.leader.value)}</p>
                 </div>
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
-                    <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity)}</dd></div>
+                    <div><dt>Cantidad general</dt><dd class="font-semibold">${escapeHtml(generalQuantity || 'No aplica')}</dd></div>
                     <div><dt>Ensamble / Modelo</dt><dd class="break-words">${escapeHtml(inputs.assembly.value || '—')} / ${escapeHtml(inputs.model.value || '—')}</dd></div>
                     <div><dt>PO / Destino</dt><dd class="break-words">${escapeHtml(inputs.po.value || '—')} / ${escapeHtml(inputs.destination.value || '—')}</dd></div>
                 </dl>
