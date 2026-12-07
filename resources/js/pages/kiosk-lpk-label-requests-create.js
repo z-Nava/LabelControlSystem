@@ -241,13 +241,13 @@ import { updateQuantityBalance } from './utils/label-quantity';
                 const key = JSON.stringify([normalize(job.value), normalize(field(item, 'model').value)]);
                 const quantity = field(item, 'quantity');
                 const hint = item.querySelector('[data-quantity-hint]');
-                quantity.max = type === 'inner' ? '5000' : '100000';
+                quantity.max = '100000';
                 quantity.readOnly = type === 'serial';
                 quantity.required = !quantity.readOnly;
                 if (type === 'serial') {
                     serials.push({ job, key, quantity, hint });
                 } else {
-                    hint.textContent = type === 'inner' ? 'Cantidad independiente del Job; máximo 5,000.' : '';
+                    hint.textContent = type === 'inner' ? 'Cantidad independiente del Job.' : '';
                     if (type === 'rating' && job.dataset.validatedJob && part) {
                         if (!ratings.has(key)) ratings.set(key, []);
                         ratings.get(key).push({ part, quantity });

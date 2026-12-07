@@ -11,8 +11,6 @@ class LabelRequest extends Model
 {
     public const KIND_STANDARD = 'standard';
 
-    public const MAX_INNER_QUANTITY = 5000;
-
     public const FOLIO_MODE_REPRINT_ORIGINALS = 'reprint_originals';
 
     public const FOLIO_MODE_LOST_REWORK = 'lost_rework';

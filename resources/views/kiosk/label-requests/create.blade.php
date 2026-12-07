@@ -101,8 +101,8 @@
                     </label>
                     <div>
                         <label for="innerQuantity" class="kiosk-label-caption">Cantidad de etiquetas Inner</label>
-                        <input id="innerQuantity" type="number" name="inner_quantity" min="1" max="5000" value="{{ old('inner_quantity') }}" @disabled(!old('include_inner')) aria-describedby="innerQuantityHint" class="kiosk-label-field" />
-                        <p id="innerQuantityHint" class="mt-1 text-sm text-slate-600">Independiente de la cantidad general; máximo 5,000.</p>
+                        <input id="innerQuantity" type="number" name="inner_quantity" min="1" max="100000" value="{{ old('inner_quantity') }}" @disabled(!old('include_inner')) aria-describedby="innerQuantityHint" class="kiosk-label-field" />
+                        <p id="innerQuantityHint" class="mt-1 text-sm text-slate-600">Independiente de la cantidad general.</p>
                     </div>
                 </div>
             </div>

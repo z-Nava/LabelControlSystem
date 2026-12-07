@@ -92,7 +92,7 @@ class KioskLabelReworkService
             $task = $option->task;
             $detail = $data['details'][$key];
             $quantity = (int) $detail['quantity'];
-            $maximum = $task->label_type === 'inner' ? min($option->quantity(), LabelRequest::MAX_INNER_QUANTITY) : $option->quantity();
+            $maximum = $option->quantity();
             if ($quantity < 1 || $quantity > $maximum) {
                 throw ValidationException::withMessages(["details.{$key}.quantity" =>
                     "La cantidad para {$task->part_number} debe estar entre 1 y {$maximum}."]);
