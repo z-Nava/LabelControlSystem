@@ -2,6 +2,12 @@
 
 return [
 
+    'rating_sso' => [
+        'enabled' => env('RATING_SSO_ENABLED', false),
+        'url' => env('RATING_SSO_URL'),
+        'secret' => env('RATING_SSO_SECRET'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services
