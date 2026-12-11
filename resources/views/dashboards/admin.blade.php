@@ -70,6 +70,19 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    @if(config('services.rating_sso.enabled') && config('services.rating_sso.url') && strlen((string) config('services.rating_sso.secret')) >= 32)
+                    <a href="{{ rtrim(config('services.rating_sso.url'), '/') }}/sso/start" class="rounded-2xl bg-red-600 p-5 text-left text-white hover:bg-red-700 transition">
+                        <span class="block text-xs font-semibold uppercase tracking-wide">Solo planta 2</span>
+                        <span class="mt-1 block font-semibold">Impresión de Rating y Seriales</span>
+                    </a>
+                    @else
+                    <button type="button" disabled class="rounded-2xl bg-red-600 p-5 text-left text-white cursor-not-allowed">
+                        <span class="block text-xs font-semibold uppercase tracking-wide">Solo planta 2</span>
+                        <span class="mt-1 block font-semibold">Impresión de Rating y Seriales</span>
+                        <span class="mt-1 block text-sm text-red-100">Próximamente</span>
+                    </button>
+                    @endif
+
                     <a href="{{ route('label_skus.index') }}" class="rounded-2xl border p-5 hover:shadow transition">
                         <div class="font-semibold">Label SKU Tools</div>
                         <div class="text-sm text-slate-600 mt-1">Catálogo SKU ↔ Label PN y estado activo/inactivo.</div>

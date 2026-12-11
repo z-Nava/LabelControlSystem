@@ -79,6 +79,11 @@ class User extends Authenticatable
             return true;
         }
 
+        return $this->hasLabelRoomModuleAccess($module);
+    }
+
+    public function hasLabelRoomModuleAccess(string $module): bool
+    {
         if (! $this->hasRole('label_room')) {
             return false;
         }
@@ -87,7 +92,7 @@ class User extends Authenticatable
 
         if (in_array($module, self::AVAILABLE_SPECIAL_PERMISSIONS, true)) {
             return in_array($module, $permissions ?? [], true)
-                && $this->hasModuleAccess('master');
+                && $this->hasLabelRoomModuleAccess('master');
         }
 
         $configuredModulePermissions = array_intersect(

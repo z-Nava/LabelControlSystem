@@ -14,6 +14,8 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Dashboard\MasterMetricsController;
+use App\Http\Controllers\Auth\RatingSsoController;
+use App\Http\Middleware\AuthenticateRatingSsoClient;
 use App\Http\Controllers\Dummies\DummyPrintController;
 use App\Http\Controllers\Dummies\DummyReprintController;
 use App\Http\Controllers\Dummies\DummyRequestController;
@@ -57,6 +59,11 @@ Route::post('/kiosk/register', [KioskSessionController::class, 'storeRegistratio
     ->middleware('throttle:10,1')
     ->name('kiosk.register.store');
 Route::post('/kiosk/logout', [KioskSessionController::class, 'destroy'])->name('kiosk.logout');
+
+Route::prefix('sso/rating')->group(function () {
+    Route::post('/exchange', [RatingSsoController::class, 'exchange'])->middleware(['throttle:rating-sso-exchange', AuthenticateRatingSsoClient::class]);
+    Route::post('/status', [RatingSsoController::class, 'status'])->middleware(['throttle:rating-sso-status', AuthenticateRatingSsoClient::class]);
+});
 
 Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(function () {
     Route::get('/', KioskDashboardController::class)->name('dashboard');
@@ -122,6 +129,7 @@ Route::middleware('kiosk.session')->prefix('kiosk')->name('kiosk.')->group(funct
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
+    Route::get('/sso/rating/authorize', [RatingSsoController::class, 'authorize'])->middleware('throttle:rating-sso-authorize')->name('rating_sso.authorize');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');

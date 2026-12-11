@@ -23,3 +23,27 @@ if (manualMasterEntry) {
         }
     });
 }
+
+const ratingSsoEntry = document.querySelector('[data-rating-sso-entry]');
+
+if (ratingSsoEntry) {
+    ratingSsoEntry.addEventListener('click', async (event) => {
+        event.preventDefault();
+
+        const result = await Swal.fire({
+            title: 'Solo Planta 2',
+            text: 'Estás por ingresar al sistema de impresión de Rating y Seriales para Planta 2. ¿Deseas continuar?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Continuar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#dc2626',
+            focusCancel: true,
+            reverseButtons: true,
+        });
+
+        if (result.isConfirmed) {
+            window.location.href = ratingSsoEntry.href;
+        }
+    });
+}

@@ -83,6 +83,21 @@
                             <div class="text-lg font-semibold text-slate-800">Concentrado JOB</div>
                             <div class="text-sm text-slate-600 mt-1">Consultar los trabajos terminados por fecha, línea y turno</div>
                         </a>
+
+                        @if(config('services.rating_sso.enabled') && config('services.rating_sso.url') && strlen((string) config('services.rating_sso.secret')) >= 32)
+                            <a href="{{ rtrim(config('services.rating_sso.url'), '/') }}/sso/start"
+                                data-rating-sso-entry
+                                class="rounded-2xl bg-red-600 p-6 text-left text-white hover:bg-red-700 transition">
+                                <span class="block text-xs font-semibold uppercase tracking-wide">Solo planta 2</span>
+                                <span class="mt-1 block text-lg font-semibold">Impresión de Rating y Seriales</span>
+                            </a>
+                        @else
+                            <button type="button" disabled class="rounded-2xl bg-red-600 p-6 text-left text-white cursor-not-allowed">
+                                <span class="block text-xs font-semibold uppercase tracking-wide">Solo planta 2</span>
+                                <span class="mt-1 block text-lg font-semibold">Impresión de Rating y Seriales</span>
+                                <span class="mt-1 block text-sm text-red-100">Próximamente</span>
+                            </button>
+                        @endif
                     </div>
                 </section>
             @endif
@@ -146,6 +161,7 @@
                     </div>
                 </section>
             @endif
+
         </div>
     </div>
 @endsection
